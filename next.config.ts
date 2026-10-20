@@ -2,9 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  experimental: {
-    agentFeedback: true,
-  },
+  // Opt out of Next.js-managed AGENTS.md: no agent-rules block, no agent-feedback pass.
+  agentRules: false,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

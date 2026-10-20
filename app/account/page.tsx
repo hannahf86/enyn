@@ -3,11 +3,16 @@
 // also guards this route). Shows the signed-in user and sign-out / password
 // controls.
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 
+// Blocks on the signed-in user under cacheComponents; render at request time.
+export const instant = false;
+
 export default async function AccountPage() {
+  await connection();
   const supabase = await createClient();
   const {
     data: { user },

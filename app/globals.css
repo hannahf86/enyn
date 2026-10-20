@@ -10,6 +10,20 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-maven: var(--font-maven-pro);
+
+  /* Studio dashboard palette (sampled from the Enyn Figma design) */
+  --color-studio-bg: #101015;
+  --color-studio-panel: #16161f;
+  --color-studio-panel-2: #1c1c27;
+  --color-studio-elevated: #242432;
+  --color-studio-border: #262633;
+  --color-studio-fg: #f5f3ff;
+  --color-studio-muted: #a4a2ae;
+  --color-lime: #d5f86a;
+  --color-grape: #8055ee;
+  --color-grape-soft: #38265e;
+  --color-grape-fg: #c8b5ff;
 }
 
 @media (prefers-color-scheme: dark) {

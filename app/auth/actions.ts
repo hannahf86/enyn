@@ -34,7 +34,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   if (error) return { error: error.message };
 
   revalidatePath("/", "layout");
-  redirect("/account");
+  redirect("/dashboard");
 }
 
 export async function signup(_prev: AuthState, formData: FormData): Promise<AuthState> {
@@ -47,7 +47,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
     email,
     password,
     options: {
-      emailRedirectTo: await absoluteUrl("/auth/callback?next=/account"),
+      emailRedirectTo: await absoluteUrl("/auth/callback?next=/dashboard"),
     },
   });
   if (error) return { error: error.message };
@@ -86,7 +86,7 @@ export async function updatePassword(
   if (error) return { error: error.message };
 
   revalidatePath("/", "layout");
-  redirect("/account");
+  redirect("/dashboard");
 }
 
 export async function signOut() {

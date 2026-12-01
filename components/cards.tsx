@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card } from "./ui";
 import { money, hours } from "@/lib/format";
-import { clockTime, dayLabel } from "@/lib/dates";
+import { clockTime, dayCount, dayLabel, isoDate } from "@/lib/dates";
 import type { TodayData } from "@/lib/today";
 
 /** Nothing to show is a normal state, not a broken one. */
@@ -31,31 +31,88 @@ function Chip({ children, tone = "plain" }: { children: React.ReactNode; tone?: 
 }
 
 export function FocusCard({ data }: { data: TodayData }) {
+  const today = isoDate(data.now);
+  const dueToday = data.due.filter((t) => t.due === today);
   const plannedToday = data.blocks.reduce(
     (n, b) => n + (Date.parse(b.to) - Date.parse(b.from)) / 60000, 0,
   );
-  const calls = data.blocks.filter((b) => b.kind === "call").length;
+
+  // Named, not counted. "2 calls today" tells you there is something to
+  // know and then makes you go and look it up; the point of the top of
+  // the screen is that you do not have to.
+  const lines: { label: string; items: React.ReactNode[] }[] = [];
+
+  if (data.blocks.length > 0) {
+    lines.push({
+      label: "Today",
+      items: data.blocks.map((b) => (
+        <span key={b.id}>
+          <span className="text-muted">{clockTime(new Date(b.from))}</span>{" "}
+          {b.title}
+          {b.project ? <span className="text-muted"> · {b.project}</span> : null}
+        </span>
+      )),
+    });
+  }
+
+  if (dueToday.length > 0) {
+    lines.push({
+      label: "Due today",
+      items: dueToday.map((t) => (
+        <span key={t.id}>
+          {t.title}
+          {t.project ? <span className="text-muted"> · {t.project}</span> : null}
+        </span>
+      )),
+    });
+  }
+
+  if (data.waiting.length > 0) {
+    lines.push({
+      label: "Waiting",
+      items: data.waiting.map((t) => (
+        <span key={t.id}>
+          {t.title}
+          <span className="text-amber"> · {dayCount(t.days)}</span>
+        </span>
+      )),
+    });
+  }
 
   return (
     <Card>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <h2 className="text-subhead font-semibold">
-          {data.due.length === 0 ? "Nothing is due today." : "You have room to focus."}
-        </h2>
-        <p className="text-body text-muted">
-          {data.due.length} due this week
-          <span className="px-2">·</span>
-          {calls} {calls === 1 ? "call" : "calls"} today
-          <span className="px-2">·</span>
-          {hours(plannedToday)} planned
-          {data.waiting.length > 0 ? (
-            <>
-              <span className="px-2">·</span>
-              {data.waiting.length} waiting on someone else
-            </>
-          ) : null}
+      <h2 className="text-subhead font-semibold">
+        {data.blocks.length === 0 && dueToday.length === 0
+          ? "Nothing is booked today."
+          : "You have room to focus."}
+        {plannedToday > 0 ? (
+          <span className="ml-3 text-body font-normal text-muted">
+            {hours(plannedToday)} blocked out
+          </span>
+        ) : null}
+      </h2>
+
+      {lines.length === 0 ? (
+        <p className="mt-2 text-body text-muted">
+          Nothing due, nothing booked, nobody waiting on you.
         </p>
-      </div>
+      ) : (
+        <dl className="mt-4 space-y-2">
+          {lines.map((line) => (
+            <div key={line.label} className="flex flex-wrap gap-x-3 gap-y-1 text-body">
+              <dt className="w-24 shrink-0 text-small uppercase tracking-wider text-muted">
+                {line.label}
+              </dt>
+              {line.items.map((item, i) => (
+                <dd key={i} className="flex gap-3">
+                  {i > 0 ? <span aria-hidden className="text-muted">·</span> : null}
+                  {item}
+                </dd>
+              ))}
+            </div>
+          ))}
+        </dl>
+      )}
     </Card>
   );
 }

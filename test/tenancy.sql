@@ -167,3 +167,57 @@ select test_eq((select count(*)::int from invoices where workspace_id is null),
                0, 'and it still belongs to the workspace');
 select test_eq((select count(*)::int from tasks),
                0, 'the project''s own tasks go with it');
+
+-- --- A new account gets somewhere to stand ---------------------------
+-- The trigger on auth.users. Signing up is not one path — a form, an
+-- invite, a provider later — so provisioning lives where none of them
+-- can skip it.
+reset role;
+
+insert into auth.users (id, email)
+values ('33333333-3333-3333-3333-333333333333', 'Jean.Bartik@example.com');
+
+select test_eq(
+  (select count(*)::int from memberships
+   where user_id = '33333333-3333-3333-3333-333333333333' and role = 'owner'),
+  1, 'signing up creates a workspace and makes you its owner');
+
+select test_eq(
+  (select count(*)::int from stages s
+   join memberships m on m.workspace_id = s.workspace_id
+   where m.user_id = '33333333-3333-3333-3333-333333333333'),
+  4, 'and the new workspace has its four stages');
+
+select test_eq(
+  (select w.slug from workspaces w
+   join memberships m on m.workspace_id = w.id
+   where m.user_id = '33333333-3333-3333-3333-333333333333'),
+  'jean-bartik', 'the slug comes from the address, lowercased');
+
+-- Two people whose addresses differ only by domain want the same slug.
+insert into auth.users (id, email)
+values ('44444444-4444-4444-4444-444444444444', 'jean.bartik@eniac.org');
+
+select test_eq(
+  (select w.slug from workspaces w
+   join memberships m on m.workspace_id = w.id
+   where m.user_id = '44444444-4444-4444-4444-444444444444'),
+  'jean-bartik-2', 'and the second one gets the next free slug');
+
+-- An account that somehow cannot be provisioned must still be created:
+-- failing a sign-up because a studio could not be named is worse than
+-- having no studio yet.
+select test_eq(
+  (select count(*)::int from auth.users where email ilike '%bartik%'),
+  2, 'both accounts exist');
+
+-- Running bootstrap_workspace over a workspace the trigger already made
+-- renames it rather than making a second one. "Jean Bartik" guessed
+-- from an address loses to a name somebody typed.
+select public.bootstrap_workspace('Bartik Studio', 'jean-bartik',
+                                  'Jean.Bartik@example.com', 'JB');
+
+select test_eq((select name from workspaces where slug = 'jean-bartik'),
+               'Bartik Studio', 'a name you typed beats one guessed from your email');
+select test_eq((select count(*)::int from workspaces where slug like 'jean-bartik%'),
+               2, 'and it did not make a third workspace');

@@ -844,6 +844,81 @@ end $$;
 --   select public.bootstrap_workspace('Jorvik Web Dev', 'jwd',
 --                                     'hannah@jorvikweb.dev', 'HF');
 
+/**
+ * Everything a workspace needs to exist: the workspace, its owner, its
+ * settings row, its four stages and a few social tabs.
+ *
+ * Takes a user id rather than an email so it can be called from the
+ * trigger below, where the account is being created in the same
+ * statement and cannot be looked up yet.
+ */
+create or replace function public.provision_workspace(
+  uid      uuid,
+  ws_name  text,
+  ws_slug  text,
+  prefix   text default null
+)
+returns uuid
+language plpgsql volatile security definer
+set search_path = public
+as $$
+declare
+  new_ws    uuid;
+  -- Not called `slug`: a variable with a column's name makes every
+  -- mention of it ambiguous, and PL/pgSQL says so at run time rather
+  -- than when the function is created.
+  base      text := lower(regexp_replace(coalesce(nullif(ws_slug, ''), 'studio'), '[^a-z0-9]+', '-', 'gi'));
+  candidate text;
+  n         int := 1;
+begin
+  candidate := base;
+  -- Somebody else may already be "alex". Take the next one that is
+  -- free rather than failing a sign-up over a name nobody chose.
+  while exists (select 1 from workspaces w where w.slug = candidate) loop
+    n := n + 1;
+    candidate := base || '-' || n;
+  end loop;
+
+  insert into workspaces (name, slug) values (ws_name, candidate)
+  returning id into new_ws;
+
+  insert into memberships (user_id, workspace_id, role)
+  values (uid, new_ws, 'owner')
+  on conflict (user_id, workspace_id) do nothing;
+
+  insert into workspace_settings (workspace_id, business_name, invoice_prefix)
+  values (new_ws, ws_name, prefix)
+  on conflict (workspace_id) do nothing;
+
+  -- The four stages. Rows, so they can be renamed; seeded, so no
+  -- project is ever created against an empty list.
+  insert into stages (workspace_id, key, name, order_index)
+  select new_ws, s.key, s.name, s.ord
+  from (values
+    ('discovery', 'Discovery', 1),
+    ('design',    'Design',    2),
+    ('build',     'Build',     3),
+    ('handover',  'Handover',  4)
+  ) as s(key, name, ord)
+  on conflict (workspace_id, key) do nothing;
+
+  insert into social_accounts (workspace_id, platform, order_index)
+  select new_ws, p.name, p.ord
+  from (values ('LinkedIn', 1), ('Instagram', 2), ('Bluesky', 3)) as p(name, ord);
+
+  return new_ws;
+end $$;
+
+/**
+ * The first workspace, by hand.
+ *
+ * Still here for the runbook and for anyone whose account existed
+ * before the trigger did. Idempotent: running it twice gives the same
+ * workspace back rather than a second one.
+ *
+ *   select public.bootstrap_workspace('Jorvik Web Dev', 'jwd',
+ *                                     'hannah@jorvikweb.dev', 'HF');
+ */
 create or replace function public.bootstrap_workspace(
   ws_name     text,
   ws_slug     text,
@@ -866,43 +941,69 @@ begin
   end if;
 
   select id into new_ws from workspaces where slug = lower(ws_slug);
-  if new_ws is null then
-    insert into workspaces (name, slug) values (ws_name, lower(ws_slug))
-    returning id into new_ws;
+  if new_ws is not null then
+    -- Already there, most likely made by the trigger when the account
+    -- was created. Take the name and prefix from the caller, who has
+    -- said them out loud, over the ones guessed from an address.
+    update workspaces set name = ws_name where id = new_ws;
+    update workspace_settings
+       set business_name = ws_name,
+           invoice_prefix = coalesce(prefix, invoice_prefix)
+     where workspace_id = new_ws;
+
+    insert into memberships (user_id, workspace_id, role)
+    values (uid, new_ws, 'owner')
+    on conflict (user_id, workspace_id) do nothing;
+    return new_ws;
   end if;
 
-  insert into memberships (user_id, workspace_id, role)
-  values (uid, new_ws, 'owner')
-  on conflict (user_id, workspace_id) do nothing;
-
-  insert into workspace_settings (workspace_id, business_name, invoice_prefix)
-  values (new_ws, ws_name, prefix)
-  on conflict (workspace_id) do nothing;
-
-  -- The four stages. Rows, so they can be renamed; seeded, so no project
-  -- ever has to be created against an empty list.
-  insert into stages (workspace_id, key, name, order_index)
-  select new_ws, s.key, s.name, s.ord
-  from (values
-    ('discovery', 'Discovery', 1),
-    ('design',    'Design',    2),
-    ('build',     'Build',     3),
-    ('handover',  'Handover',  4)
-  ) as s(key, name, ord)
-  on conflict (workspace_id, key) do nothing;
-
-  -- Three tabs to start with. Deleting one is easier than inventing it.
-  insert into social_accounts (workspace_id, platform, order_index)
-  select new_ws, p.name, p.ord
-  from (values ('LinkedIn', 1), ('Instagram', 2), ('Bluesky', 3)) as p(name, ord)
-  where not exists (
-    select 1 from social_accounts a
-    where a.workspace_id = new_ws and lower(a.platform) = lower(p.name)
-  );
-
-  return new_ws;
+  return public.provision_workspace(uid, ws_name, ws_slug, prefix);
 end $$;
 
+/**
+ * A workspace for every new account, made by the database.
+ *
+ * In the application this would be one more thing a sign-up path could
+ * forget — and there are several ways in: the form, an invite, a
+ * provider later. A trigger cannot be gone round. Somebody who signs
+ * up gets somewhere to stand before their first request arrives.
+ *
+ * It never raises: a failure here would make the account itself fail
+ * to create, and "your sign-up broke because your studio could not be
+ * named" is not a thing anyone should see. A workspace that is somehow
+ * missing can be made by hand with bootstrap_workspace().
+ */
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql volatile security definer
+set search_path = public
+as $$
+declare
+  local_part text := split_part(coalesce(new.email, 'studio'), '@', 1);
+begin
+  if exists (select 1 from memberships m where m.user_id = new.id) then
+    return new;
+  end if;
+
+  perform public.provision_workspace(
+    new.id,
+    initcap(replace(local_part, '.', ' ')),
+    local_part,
+    upper(left(regexp_replace(local_part, '[^a-z]', '', 'gi'), 2))
+  );
+  return new;
+exception when others then
+  raise warning 'could not provision a workspace for %: %', new.email, sqlerrm;
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+revoke all on function public.provision_workspace(uuid, text, text, text)
+  from public, anon, authenticated;
 revoke all on function public.bootstrap_workspace(text, text, text, text)
   from public, anon, authenticated;
 

@@ -81,6 +81,7 @@ export function DashboardGrid({
 }) {
   const [, startTransition] = useTransition();
   const [saved, setSaved] = useState(order);
+  const [lastFromServer, setLastFromServer] = useState(order);
   const [failed, setFailed] = useState(false);
   const [said, say] = useState("");
   const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,7 +90,14 @@ export function DashboardGrid({
   // back while a round trip finishes feels broken even when it worked.
   const [shown, move] = useOptimistic(saved, (_prev: CardId[], next: CardId[]) => next);
 
-  useEffect(() => setSaved(order), [order]);
+  // When the server sends a different order — a reload, another tab —
+  // take it. Adjusting during render rather than in an effect, because
+  // an effect would paint the stale order first and then correct it.
+  if (order !== lastFromServer) {
+    setLastFromServer(order);
+    setSaved(order);
+  }
+
   useEffect(() => () => { if (liveTimer.current) clearTimeout(liveTimer.current); }, []);
 
   // Six pixels of travel before a drag begins, so clicking a link inside

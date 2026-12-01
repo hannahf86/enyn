@@ -1,0 +1,236 @@
+-- ============================================================
+-- ENYN — SOMETHING TO LOOK AT
+-- ============================================================
+-- Three clients, three projects at three different stages, with three
+-- different money situations: one paying on time, one overdue, one on a
+-- retainer. Enough to tell whether a screen works, which an empty
+-- database cannot.
+--
+-- Run it after schema.sql and bootstrap_workspace(), as the owner:
+--
+--   select public.seed_demo('you@example.com');
+--
+-- Idempotent — it clears its own rows first, so running it again gives
+-- you the same three projects rather than nine. It only ever touches the
+-- workspace of the email you pass, and it refuses one that already has
+-- real-looking data unless you ask twice.
+
+create or replace function public.seed_demo(owner_email text, force boolean default false)
+returns text
+language plpgsql volatile security definer
+set search_path = public, auth
+as $$
+declare
+  ws        uuid;
+  uid       uuid;
+  c_forma   uuid; c_orbit uuid; c_luma uuid;
+  p_forma   uuid; p_orbit uuid; p_luma uuid;
+  s_disc    uuid; s_des uuid; s_build uuid; s_hand uuid;
+  m_id      uuid;
+  inv       uuid;
+  monday    date := date_trunc('week', current_date)::date;
+begin
+  select u.id into uid from auth.users u where lower(u.email) = lower(owner_email);
+  if uid is null then
+    raise exception 'No auth user for %', owner_email;
+  end if;
+
+  select m.workspace_id into ws from memberships m
+  where m.user_id = uid and m.role = 'owner' limit 1;
+  if ws is null then
+    raise exception 'No workspace for % — run bootstrap_workspace() first', owner_email;
+  end if;
+
+  -- Refuse to trample anything that is not ours. A seed that can delete
+  -- real work is a seed nobody should run twice.
+  if not force and exists (
+    select 1 from clients
+    where workspace_id = ws and name not in ('Forma', 'Orbit', 'Luma Studio')
+  ) then
+    return 'This workspace has clients that are not demo data. Nothing changed. '
+         || 'Pass force => true if you are sure.';
+  end if;
+
+  -- Clients take their projects, milestones, tasks, files and invoices
+  -- with them. What they do not take is anything that belongs to no
+  -- project — the development block, the admin task, the personal note —
+  -- so those go explicitly, or a second run leaves two of each.
+  delete from clients where workspace_id = ws and name in ('Forma', 'Orbit', 'Luma Studio');
+  delete from time_blocks where workspace_id = ws;
+  delete from time_entries where workspace_id = ws;
+  delete from tasks where workspace_id = ws;
+  delete from expenses where workspace_id = ws;
+  delete from notes where workspace_id = ws and kind in ('personal', 'development');
+  delete from goals where workspace_id = ws;
+  delete from social_posts where workspace_id = ws;
+
+  select id into s_disc  from stages where workspace_id = ws and key = 'discovery';
+  select id into s_des   from stages where workspace_id = ws and key = 'design';
+  select id into s_build from stages where workspace_id = ws and key = 'build';
+  select id into s_hand  from stages where workspace_id = ws and key = 'handover';
+
+  -- --- The people -----------------------------------------------------
+  insert into clients (workspace_id, name, company, email, time_zone, hours_from, hours_to)
+  values (ws, 'Forma', 'Forma', 'mia@forma.studio', 'Europe/London', '09:00', '17:00')
+  returning id into c_forma;
+
+  insert into clients (workspace_id, name, company, email, time_zone, hours_from, hours_to)
+  values (ws, 'Orbit', 'Orbit App Ltd', 'noah@orbit.app', 'America/New_York', '09:00', '18:00')
+  returning id into c_orbit;
+
+  insert into clients (workspace_id, name, company, email, time_zone, hours_from, hours_to)
+  values (ws, 'Luma Studio', 'Luma', 'hello@luma.studio', 'Europe/London', '10:00', '16:00')
+  returning id into c_luma;
+
+  -- --- Forma: mid-design, one invoice paid, one overdue ---------------
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, start_date, due_date, fee)
+  values (ws, c_forma, 'Forma website', 'Website redesign', 'project', 'active', s_des,
+          current_date - 38, current_date + 10, 7200)
+  returning id into p_forma;
+
+  insert into milestones (workspace_id, project_id, stage_id, name, status, due_date, order_index, completed_at)
+  values
+    (ws, p_forma, s_disc,  'Discovery workshop',  'complete',    current_date - 32, 1, now() - interval '30 days'),
+    (ws, p_forma, s_disc,  'Content audit',       'complete',    current_date - 26, 2, now() - interval '25 days'),
+    (ws, p_forma, s_des,   'Wireframes',          'complete',    current_date - 12, 3, now() - interval '11 days'),
+    (ws, p_forma, s_des,   'Homepage design',     'in_progress', current_date + 2,  4, null),
+    (ws, p_forma, s_build, 'Build and test',      'not_started', current_date + 24, 5, null),
+    (ws, p_forma, s_hand,  'Handover and training','not_started', current_date + 38, 6, null);
+
+  select id into m_id from milestones where project_id = p_forma and name = 'Homepage design';
+
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, blocked_at, blocked_on, order_index)
+  values
+    (ws, p_forma, m_id, 'Finalise homepage designs', 'in_progress', 'client', current_date,     null, null, 1),
+    (ws, p_forma, m_id, 'Second pass on the hero',   'not_started', 'client', current_date + 1, null, null, 2),
+    (ws, p_forma, m_id, 'Product photography from Mia', 'blocked',  'client', current_date - 2,
+       now() - interval '9 days', 'client', 3),
+    (ws, p_forma, null, 'Send revised quote for phase 2', 'not_started', 'admin', current_date + 3, null, null, 4);
+
+  insert into project_files (workspace_id, project_id, name, description, storage_path, file_type, file_size, uploaded_by)
+  values (ws, p_forma, 'Forma_wireframes_v03.pdf', 'Third pass, with the simplified nav.',
+          ws || '/' || p_forma || '/forma-wireframes-v03.pdf', 'application/pdf', 2516582, 'owner');
+  insert into project_files (workspace_id, project_id, name, description, link_url, uploaded_by)
+  values (ws, p_forma, 'Forma · Design workspace', 'Shared with 2 collaborators',
+          'https://www.figma.com/design/example/Forma', 'owner');
+
+  insert into notes (workspace_id, kind, project_id, client_id, title, met_at, decisions, next_steps)
+  values (ws, 'meeting', p_forma, c_forma, 'Design check-in', now() - interval '1 day',
+          E'Keep the warm palette and simplify the homepage.\nUse a single primary action: "Explore the collection".',
+          E'Alex: share revised hero by Wednesday\nMia: send final product photography');
+
+  insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, paid_date)
+  values (ws, c_forma, p_forma, 'HF-0001', 3600, 'paid', current_date - 34, current_date - 20, current_date - 22)
+  returning id into inv;
+  insert into invoice_line_items (workspace_id, invoice_id, description, quantity, unit_price, line_total)
+  values (ws, inv, 'Discovery and wireframes', 1, 3600, 3600);
+
+  insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, chase_count, last_chased_at)
+  values (ws, c_forma, p_forma, 'HF-0002', 2400, 'sent', current_date - 32, current_date - 18, 1, now() - interval '6 days')
+  returning id into inv;
+  insert into invoice_line_items (workspace_id, invoice_id, description, quantity, unit_price, line_total)
+  values (ws, inv, 'Design phase, first half', 1, 2400, 2400);
+
+  -- --- Orbit: in build, nothing billed yet, time piling up ------------
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, start_date, due_date, fee)
+  values (ws, c_orbit, 'Orbit app', 'React Native build', 'project', 'active', s_build,
+          current_date - 60, current_date + 45, 12000)
+  returning id into p_orbit;
+
+  insert into milestones (workspace_id, project_id, stage_id, name, status, due_date, order_index, completed_at)
+  values
+    (ws, p_orbit, s_disc,  'Scoping',            'complete',    current_date - 54, 1, now() - interval '52 days'),
+    (ws, p_orbit, s_des,   'App screens',        'complete',    current_date - 30, 2, now() - interval '28 days'),
+    (ws, p_orbit, s_build, 'Auth and onboarding','complete',    current_date - 8,  3, now() - interval '7 days'),
+    (ws, p_orbit, s_build, 'Offline sync',       'in_progress', current_date + 12, 4, null),
+    (ws, p_orbit, s_hand,  'App store submission','not_started', current_date + 44, 5, null);
+
+  select id into m_id from milestones where project_id = p_orbit and name = 'Offline sync';
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, order_index)
+  values
+    (ws, p_orbit, m_id, 'Build responsive navigation', 'in_progress', 'client', current_date + 1, 1),
+    (ws, p_orbit, m_id, 'Conflict resolution for edits', 'not_started', 'client', current_date + 5, 2);
+
+  insert into invoices (workspace_id, client_id, project_id, number, amount, status, due_date)
+  values (ws, c_orbit, p_orbit, 'HF-0004', 4000, 'draft', current_date + 14);
+
+  -- --- Luma: a retainer, in handover, paid up -------------------------
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, start_date, fee, retainer_hours)
+  values (ws, c_luma, 'Luma identity', 'Brand and monthly support', 'retainer', 'active', s_hand,
+          current_date - 120, 900, 8)
+  returning id into p_luma;
+
+  insert into milestones (workspace_id, project_id, stage_id, name, status, due_date, order_index, completed_at)
+  values
+    (ws, p_luma, s_des,  'Identity system',  'complete', current_date - 70, 1, now() - interval '68 days'),
+    (ws, p_luma, s_hand, 'Brand guidelines', 'complete', current_date - 20, 2, now() - interval '18 days'),
+    (ws, p_luma, s_hand, 'Monthly support',  'in_progress', null,           3, null);
+
+  select id into m_id from milestones where project_id = p_luma and name = 'Monthly support';
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, order_index)
+  values (ws, p_luma, m_id, 'Send handoff documentation', 'not_started', 'client', current_date + 3, 1);
+
+  insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, paid_date)
+  values (ws, c_luma, p_luma, 'HF-0003', 900, 'paid', current_date - 12, current_date + 2, current_date - 5);
+
+  -- --- The week: what is blocked out, and what was actually done ------
+  insert into time_blocks (workspace_id, project_id, title, kind, starts_at, ends_at)
+  values
+    (ws, p_forma, 'Deep work',       'client',      (monday + 1) + time '09:00', (monday + 1) + time '11:00'),
+    (ws, p_forma, 'Design check-in', 'call',        (monday + 1) + time '11:30', (monday + 1) + time '12:00'),
+    (ws, p_orbit, 'Discovery call',  'call',        (monday + 1) + time '14:00', (monday + 1) + time '14:30'),
+    (ws, p_orbit, 'Offline sync',    'client',      (monday + 2) + time '09:00', (monday + 2) + time '12:30'),
+    (ws, p_forma, 'Homepage design', 'client',      (monday + 3) + time '09:30', (monday + 3) + time '13:00'),
+    (ws, null,    'Three.js course', 'development', (monday + 3) + time '16:00', (monday + 3) + time '17:00'),
+    (ws, p_luma,  'Handover docs',   'client',      (monday + 4) + time '10:00', (monday + 4) + time '12:00');
+
+  insert into time_entries (workspace_id, project_id, minutes, note, entry_date)
+  values
+    (ws, p_forma, 120, 'Homepage exploration', monday + 1),
+    (ws, p_forma, 180, 'Hero and nav',         monday + 2),
+    (ws, p_orbit, 210, 'Sync queue',           monday + 2),
+    (ws, p_luma,  120, 'Guidelines tidy-up',   monday + 1);
+
+  -- --- The rest of the business ---------------------------------------
+  insert into expenses (workspace_id, description, supplier, category, amount, spent_on, recurring)
+  values
+    (ws, 'Figma Professional', 'Figma',   'software', 15,  current_date - 1,  'monthly'),
+    (ws, 'Supabase Pro',       'Supabase','software', 20,  current_date - 4,  'monthly'),
+    (ws, 'Accountant',         'Fenwick', 'services', 180, current_date - 9,  null);
+
+  insert into goals (workspace_id, title, detail, target_hours, period_start)
+  values (ws, 'Build confidence in creative development',
+          'Complete 10 hours of the Three.js course.', 10, date_trunc('month', current_date)::date);
+
+  insert into notes (workspace_id, kind, title, body)
+  values
+    (ws, 'personal', 'Ideas to come back to',
+     E'Try a case study that explains the why, not just the finished screens.\n'
+     'Make time for a small creative experiment each Friday.'),
+    (ws, 'development', 'Three.js course notes',
+     'Scene, camera, renderer. The camera is the thing I keep getting wrong.');
+
+  insert into social_posts (workspace_id, account_id, title, format, status, planned_for, project_id)
+  select ws, a.id, p.title, p.format, p.status, p.planned, p.project
+  from social_accounts a
+  join (values
+    ('LinkedIn',  'From wireframe to a thoughtful homepage', 'text',     'scheduled',
+       (monday + 1) + time '09:00', p_forma),
+    ('LinkedIn',  'Three small accessibility wins',          'carousel', 'draft',
+       (monday + 3) + time '10:00', null),
+    ('Bluesky',   'Offline-first is mostly about trust',     'text',     'draft',
+       (monday + 4) + time '12:00', p_orbit)
+  ) as p(platform, title, format, status, planned, project)
+    on lower(a.platform) = lower(p.platform) and a.workspace_id = ws;
+
+  return format(
+    'Seeded %s clients, %s projects, %s milestones, %s tasks, %s invoices, %s blocks.',
+    (select count(*) from clients    where workspace_id = ws),
+    (select count(*) from projects   where workspace_id = ws),
+    (select count(*) from milestones where workspace_id = ws),
+    (select count(*) from tasks      where workspace_id = ws),
+    (select count(*) from invoices   where workspace_id = ws),
+    (select count(*) from time_blocks where workspace_id = ws));
+end $$;
+
+revoke all on function public.seed_demo(text, boolean) from public, anon, authenticated;

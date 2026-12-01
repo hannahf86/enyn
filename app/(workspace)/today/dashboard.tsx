@@ -2,7 +2,7 @@ import { loadToday } from "@/lib/today";
 import { parseLayout, type CardId } from "@/lib/cards";
 import { DashboardGrid } from "@/components/dashboard-grid";
 import {
-  DueCard, DayCard, FocusCard, MissingCard, MoneyCard,
+  DueCard, DayCard, FocusCard, MoneyCard,
   OwedCard, ProjectsCard, SocialCard, WaitingCard,
 } from "@/components/cards";
 import { saveLayout } from "./actions";
@@ -29,9 +29,10 @@ export async function Dashboard() {
     <>
       {!data.viewer ? (
         <p className="mb-6 rounded-lg border border-border bg-subtle px-5 py-4 text-body text-muted">
-          No workspace yet — this is the shape of it. Point{" "}
-          <code className="text-link">.env.local</code> at a Supabase project and run{" "}
-          <code className="text-link">bootstrap_workspace()</code> to fill it in.
+          No database yet, so these are three made-up clients. Point{" "}
+          <code className="text-link">.env.local</code> at a Supabase project, then run{" "}
+          <code className="text-link">bootstrap_workspace()</code> and{" "}
+          <code className="text-link">seed_demo()</code> for the same three, for real.
         </p>
       ) : null}
       <DashboardGrid order={order} cards={cards} save={saveLayout} />

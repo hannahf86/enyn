@@ -1,0 +1,165 @@
+import type { Project } from "./projects";
+import type { TodayData } from "./today";
+
+/**
+ * Three clients, so there is something to look at.
+ *
+ * This exists only while there is no database. Every entry point checks
+ * for Supabase credentials first and this is what it falls back to, so
+ * the moment .env.local points at a real project these rows stop being
+ * reachable. It mirrors supabase/seed.sql, which is the real version of
+ * the same three clients — that one you can edit, break and re-run.
+ *
+ * Deliberately not random: a fixture that changes every reload cannot be
+ * compared against yesterday's screenshot.
+ */
+const day = 86_400_000;
+const at = (offset: number, hhmm = "09:00") => {
+  const d = new Date(Date.now() + offset * day);
+  const [h, m] = hhmm.split(":").map(Number);
+  d.setUTCHours(h, m, 0, 0);
+  return d.toISOString();
+};
+const date = (offset: number) => at(offset).slice(0, 10);
+
+export function demoProjects(): Project[] {
+  return [
+    {
+      id: "demo-forma",
+      name: "Forma website",
+      summary: "Website redesign",
+      kind: "project",
+      status: "active",
+      stage: "design",
+      due: date(10),
+      fee: 7200,
+      retainerHours: null,
+      client: {
+        id: "demo-c-forma", name: "Mia Chen", company: "Forma",
+        email: "mia@forma.studio", timeZone: "Europe/London", hours: "09:00–17:00",
+      },
+      milestones: [
+        { id: "m1", name: "Discovery workshop", status: "complete", due: date(-32), stage: "discovery" },
+        { id: "m2", name: "Content audit", status: "complete", due: date(-26), stage: "discovery" },
+        { id: "m3", name: "Wireframes", status: "complete", due: date(-12), stage: "design" },
+        { id: "m4", name: "Homepage design", status: "in_progress", due: date(2), stage: "design" },
+        { id: "m5", name: "Build and test", status: "not_started", due: date(24), stage: "build" },
+        { id: "m6", name: "Handover and training", status: "not_started", due: date(38), stage: "handover" },
+      ],
+      tasks: [
+        { id: "t1", title: "Finalise homepage designs", status: "in_progress", due: date(0), milestone: "Homepage design", blockedAt: null, blockedOn: null },
+        { id: "t2", title: "Second pass on the hero", status: "not_started", due: date(1), milestone: "Homepage design", blockedAt: null, blockedOn: null },
+        { id: "t3", title: "Product photography from Mia", status: "blocked", due: date(-2), milestone: "Homepage design", blockedAt: at(-9), blockedOn: "client" },
+        { id: "t4", title: "Send revised quote for phase 2", status: "not_started", due: date(3), milestone: null, blockedAt: null, blockedOn: null },
+      ],
+      files: [
+        { id: "f1", name: "Forma_wireframes_v03.pdf", description: "Third pass, with the simplified nav.", link: null, kind: "application/pdf", size: 2_516_582 },
+        { id: "f2", name: "Forma · Design workspace", description: "Shared with 2 collaborators", link: "https://www.figma.com/design/example/Forma", kind: "link", size: null },
+      ],
+      notes: [
+        {
+          id: "n1", title: "Design check-in", metAt: at(-1, "11:30"),
+          decisions: "Keep the warm palette and simplify the homepage.\nUse a single primary action: “Explore the collection”.",
+          nextSteps: "Alex: share revised hero by Wednesday\nMia: send final product photography",
+        },
+      ],
+      plannedMins: 330,
+      loggedMins: 300,
+      money: { invoiced: 6000, paid: 3600, overdue: 2400 },
+    },
+    {
+      id: "demo-orbit",
+      name: "Orbit app",
+      summary: "React Native build",
+      kind: "project",
+      status: "active",
+      stage: "build",
+      due: date(45),
+      fee: 12000,
+      retainerHours: null,
+      client: {
+        id: "demo-c-orbit", name: "Noah Williams", company: "Orbit App Ltd",
+        email: "noah@orbit.app", timeZone: "America/New_York", hours: "09:00–18:00",
+      },
+      milestones: [
+        { id: "m7", name: "Scoping", status: "complete", due: date(-54), stage: "discovery" },
+        { id: "m8", name: "App screens", status: "complete", due: date(-30), stage: "design" },
+        { id: "m9", name: "Auth and onboarding", status: "complete", due: date(-8), stage: "build" },
+        { id: "m10", name: "Offline sync", status: "in_progress", due: date(12), stage: "build" },
+        { id: "m11", name: "App store submission", status: "not_started", due: date(44), stage: "handover" },
+      ],
+      tasks: [
+        { id: "t5", title: "Build responsive navigation", status: "in_progress", due: date(1), milestone: "Offline sync", blockedAt: null, blockedOn: null },
+        { id: "t6", title: "Conflict resolution for edits", status: "not_started", due: date(5), milestone: "Offline sync", blockedAt: null, blockedOn: null },
+      ],
+      files: [],
+      notes: [],
+      plannedMins: 240,
+      loggedMins: 210,
+      money: { invoiced: 0, paid: 0, overdue: 0 },
+    },
+    {
+      id: "demo-luma",
+      name: "Luma identity",
+      summary: "Brand and monthly support",
+      kind: "retainer",
+      status: "active",
+      stage: "handover",
+      due: null,
+      fee: 900,
+      retainerHours: 8,
+      client: {
+        id: "demo-c-luma", name: "Ada Shah", company: "Luma Studio",
+        email: "hello@luma.studio", timeZone: "Europe/London", hours: "10:00–16:00",
+      },
+      milestones: [
+        { id: "m12", name: "Identity system", status: "complete", due: date(-70), stage: "design" },
+        { id: "m13", name: "Brand guidelines", status: "complete", due: date(-20), stage: "handover" },
+        { id: "m14", name: "Monthly support", status: "in_progress", due: null, stage: "handover" },
+      ],
+      tasks: [
+        { id: "t7", title: "Send handoff documentation", status: "not_started", due: date(3), milestone: "Monthly support", blockedAt: null, blockedOn: null },
+      ],
+      files: [],
+      notes: [],
+      plannedMins: 120,
+      loggedMins: 120,
+      money: { invoiced: 900, paid: 900, overdue: 0 },
+    },
+  ];
+}
+
+/** The same three clients, seen from Today. */
+export function demoToday(now: Date): TodayData {
+  const projects = demoProjects();
+  return {
+    viewer: null,
+    now,
+    due: [
+      { id: "t1", title: "Finalise homepage designs", project: "Forma website", due: date(0) },
+      { id: "t5", title: "Build responsive navigation", project: "Orbit app", due: date(1) },
+      { id: "t7", title: "Send handoff documentation", project: "Luma identity", due: date(3) },
+    ],
+    blocks: [
+      { id: "b1", title: "Deep work", project: "Forma website", from: at(0, "09:00"), to: at(0, "11:00"), kind: "client" },
+      { id: "b2", title: "Design check-in", project: "Forma website", from: at(0, "11:30"), to: at(0, "12:00"), kind: "call" },
+      { id: "b3", title: "Discovery call", project: "Orbit app", from: at(0, "14:00"), to: at(0, "14:30"), kind: "call" },
+    ],
+    waiting: [
+      { id: "t3", title: "Product photography from Mia", project: "Forma website", days: 9 },
+    ],
+    owed: [
+      { id: "i2", number: "HF-0002", client: "Forma", amount: 2400, days: 18 },
+    ],
+    projects: projects.map((p) => ({
+      id: p.id, name: p.name, stage: p.stage ? p.stage[0].toUpperCase() + p.stage.slice(1) : null,
+      planned: p.plannedMins, logged: p.loggedMins,
+    })),
+    posts: [
+      { id: "p1", title: "From wireframe to a thoughtful homepage", platform: "LinkedIn", when: at(1, "09:00"), status: "scheduled" },
+      { id: "p2", title: "Three small accessibility wins", platform: "LinkedIn", when: at(3, "10:00"), status: "draft" },
+      { id: "p3", title: "Offline-first is mostly about trust", platform: "Bluesky", when: at(4, "12:00"), status: "draft" },
+    ],
+    money: { income: 4500, outgoings: 215, currency: "GBP" },
+  };
+}

@@ -184,6 +184,13 @@ alter table clients alter column workspace_id set default public.auth_workspace_
 --       lets a row carry your workspace id and somebody else's parent — a
 --       row belonging to two tenants at once. The composite key makes that
 --       unwritable by anyone, service role included.
+--
+--       Where such a key is ON DELETE SET NULL it must name the column to
+--       null — "set null (project_id)". Without the list Postgres nulls
+--       every column in the key, workspace_id included, and that column is
+--       NOT NULL, so deleting a project that has an invoice on it fails
+--       with a constraint error naming the wrong problem. Found by
+--       deleting a seeded project; test/tenancy.sql covers it now.
 
 -- The four stages across the top of a project. Fixed in the UI, rows here,
 -- so renaming "build" to "development" is an edit rather than a migration.
@@ -228,7 +235,7 @@ create table if not exists projects (
   constraint projects_client_fk
     foreign key (workspace_id, client_id) references clients (workspace_id, id) on delete cascade,
   constraint projects_stage_fk
-    foreign key (workspace_id, stage_id) references stages (workspace_id, id) on delete set null
+    foreign key (workspace_id, stage_id) references stages (workspace_id, id) on delete set null (stage_id)
 );
 
 create index if not exists projects_client_idx on projects (client_id);
@@ -297,7 +304,7 @@ create table if not exists tasks (
   constraint tasks_project_fk
     foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   constraint tasks_milestone_fk
-    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null
+    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null (milestone_id)
 );
 
 create index if not exists tasks_due_idx     on tasks (workspace_id, due_date) where completed_at is null;
@@ -332,7 +339,7 @@ create table if not exists project_files (
   constraint files_project_fk
     foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   constraint files_milestone_fk
-    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null
+    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null (milestone_id)
 );
 
 create index if not exists files_project_idx on project_files (project_id, created_at desc);
@@ -399,7 +406,7 @@ create table if not exists time_entries (
   constraint entries_project_fk
     foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   constraint entries_task_fk
-    foreign key (workspace_id, task_id) references tasks (workspace_id, id) on delete set null
+    foreign key (workspace_id, task_id) references tasks (workspace_id, id) on delete set null (task_id)
 );
 
 create index if not exists entries_when_idx    on time_entries (workspace_id, entry_date);
@@ -471,11 +478,11 @@ do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'blocks_goal_fk') then
     alter table time_blocks add constraint blocks_goal_fk
-      foreign key (workspace_id, goal_id) references goals (workspace_id, id) on delete set null;
+      foreign key (workspace_id, goal_id) references goals (workspace_id, id) on delete set null (goal_id);
   end if;
   if not exists (select 1 from pg_constraint where conname = 'entries_goal_fk') then
     alter table time_entries add constraint entries_goal_fk
-      foreign key (workspace_id, goal_id) references goals (workspace_id, id) on delete set null;
+      foreign key (workspace_id, goal_id) references goals (workspace_id, id) on delete set null (goal_id);
   end if;
 end $$;
 
@@ -531,7 +538,7 @@ create table if not exists social_posts (
     foreign key (workspace_id, account_id) references social_accounts (workspace_id, id) on delete cascade,
   -- Showing your work usually means showing a project's work.
   constraint posts_project_fk
-    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null
+    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null (project_id)
 );
 
 create index if not exists posts_planned_idx on social_posts (workspace_id, planned_for);
@@ -596,7 +603,7 @@ create table if not exists quotes (
   constraint quotes_client_fk
     foreign key (workspace_id, client_id) references clients (workspace_id, id) on delete cascade,
   constraint quotes_project_fk
-    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null
+    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null (project_id)
 );
 
 create table if not exists invoices (
@@ -634,9 +641,9 @@ create table if not exists invoices (
   constraint invoices_client_fk
     foreign key (workspace_id, client_id) references clients (workspace_id, id) on delete cascade,
   constraint invoices_project_fk
-    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null,
+    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null (project_id),
   constraint invoices_milestone_fk
-    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null
+    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null (milestone_id)
 );
 
 create index if not exists invoices_owed_idx on invoices (workspace_id, due_date) where status = 'sent';
@@ -678,7 +685,7 @@ create table if not exists expenses (
 
   unique (workspace_id, id),
   constraint expenses_project_fk
-    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null
+    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null (project_id)
 );
 
 create index if not exists expenses_when_idx on expenses (workspace_id, spent_on desc);
@@ -844,7 +851,7 @@ revoke all on function public.bootstrap_workspace(text, text, text, text)
 -- select * from public.enyn_health;  -- every row should read 'ok'
 
 create or replace view public.enyn_health as
-select 'a workspace exists' as check,
+select 'a workspace exists' as what,
        case when count(*) > 0 then 'ok'
             else 'NONE — run bootstrap_workspace()' end as status
   from workspaces

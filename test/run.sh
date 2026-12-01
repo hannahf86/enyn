@@ -40,6 +40,13 @@ if ! out=$("${TARGET[@]}" -f test/tenancy.sql 2>&1); then
 fi
 echo "$out" | grep -c 'ok:' | xargs printf '   %s assertions passed\n'
 
+echo "→ seed, three times (it has to be safe to re-run)"
+"${TARGET[@]}" -f supabase/seed.sql >/dev/null
+"${TARGET[@]}" -q -c "insert into auth.users (id, email) values (gen_random_uuid(), 'demo@example.com') on conflict do nothing" >/dev/null
+"${TARGET[@]}" -tAc "select public.bootstrap_workspace('Demo Studio','demo','demo@example.com','HF')" >/dev/null
+for _ in 1 2 3; do seeded=$("${TARGET[@]}" -tAc "select public.seed_demo('demo@example.com')"); done
+echo "   $seeded"
+
 echo "→ health"
 "${TARGET[@]}" -c 'select * from public.enyn_health'
 

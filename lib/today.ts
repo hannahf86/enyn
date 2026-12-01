@@ -2,6 +2,7 @@ import "server-only";
 import { connection } from "next/server";
 import { db } from "./supabase/server";
 import { getViewer, type Viewer } from "./session";
+import { demoToday } from "./demo";
 import {
   addDays, daysSince, isoDate, startOfDay, weekRange,
 } from "./dates";
@@ -25,10 +26,6 @@ export type TodayData = {
   money: { income: number; outgoings: number; currency: string };
 };
 
-const EMPTY = {
-  due: [], blocks: [], waiting: [], owed: [], projects: [], posts: [],
-  money: { income: 0, outgoings: 0, currency: "GBP" },
-};
 
 /**
  * Everything the Today screen shows, in one pass.
@@ -48,7 +45,9 @@ export async function loadToday(): Promise<TodayData> {
 
   const now = new Date();
   const viewer = await getViewer();
-  if (!viewer) return { viewer: null, now, ...EMPTY };
+  // No database yet: show the worked example rather than eight empty
+  // cards. Dies the moment real credentials exist. See lib/demo.ts.
+  if (!viewer) return demoToday(now);
 
   const supabase = await db();
   const week = weekRange(now);

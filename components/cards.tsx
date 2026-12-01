@@ -1,5 +1,5 @@
+import Link from "next/link";
 import { Card } from "./ui";
-import { Icon } from "./icons";
 import { money, hours } from "@/lib/format";
 import { clockTime, dayLabel } from "@/lib/dates";
 import type { TodayData } from "@/lib/today";
@@ -62,7 +62,7 @@ export function FocusCard({ data }: { data: TodayData }) {
 
 export function DueCard({ data }: { data: TodayData }) {
   return (
-    <Card title="Work due this week" action={<a href="/projects" className="text-body text-link">View all →</a>}>
+    <Card title="Work due this week" action={<Link href="/projects" className="text-body text-link">View all →</Link>}>
       {data.due.length === 0 ? (
         <Empty>Nothing due before Monday. Enjoy it.</Empty>
       ) : (
@@ -90,7 +90,7 @@ export function DayCard({ data }: { data: TodayData }) {
     client: "bg-link", development: "bg-action", call: "bg-amber", admin: "bg-control",
   };
   return (
-    <Card title="Your day" action={<a href="/calendar" className="text-body text-link">Calendar →</a>}>
+    <Card title="Your day" action={<Link href="/calendar" className="text-body text-link">Calendar →</Link>}>
       {data.blocks.length === 0 ? (
         <Empty>No blocks today.</Empty>
       ) : (
@@ -144,7 +144,7 @@ export function WaitingCard({ data }: { data: TodayData }) {
 export function OwedCard({ data }: { data: TodayData }) {
   const total = data.owed.reduce((n, i) => n + i.amount, 0);
   return (
-    <Card title="You are owed" action={<a href="/finances" className="text-body text-link">Finances →</a>}>
+    <Card title="You are owed" action={<Link href="/finances" className="text-body text-link">Finances →</Link>}>
       {data.owed.length === 0 ? (
         <Empty>Nothing overdue.</Empty>
       ) : (
@@ -170,7 +170,7 @@ export function OwedCard({ data }: { data: TodayData }) {
 
 export function ProjectsCard({ data }: { data: TodayData }) {
   return (
-    <Card title="Active projects" action={<a href="/projects" className="text-body text-link">All projects →</a>}>
+    <Card title="Active projects" action={<Link href="/projects" className="text-body text-link">All projects →</Link>}>
       {data.projects.length === 0 ? (
         <Empty>No active projects yet.</Empty>
       ) : (
@@ -204,7 +204,7 @@ export function ProjectsCard({ data }: { data: TodayData }) {
 
 export function SocialCard({ data }: { data: TodayData }) {
   return (
-    <Card title="Going out this week" action={<a href="/social" className="text-body text-link">Plan →</a>}>
+    <Card title="Going out this week" action={<Link href="/social" className="text-body text-link">Plan →</Link>}>
       {data.posts.length === 0 ? (
         <Empty>Nothing planned. A gap, if you want one.</Empty>
       ) : (
@@ -230,7 +230,7 @@ export function SocialCard({ data }: { data: TodayData }) {
 export function MoneyCard({ data }: { data: TodayData }) {
   const { income, outgoings, currency } = data.money;
   return (
-    <Card title="Finances" action={<a href="/finances" className="text-body text-link">View →</a>}>
+    <Card title="Finances" action={<Link href="/finances" className="text-body text-link">View →</Link>}>
       <dl className="grid grid-cols-3 gap-4">
         {[
           ["Income", money(income, currency), "text-text"],
@@ -244,14 +244,6 @@ export function MoneyCard({ data }: { data: TodayData }) {
         ))}
       </dl>
       <p className="mt-4 text-small text-muted">This month, so far.</p>
-    </Card>
-  );
-}
-
-export function MissingCard() {
-  return (
-    <Card>
-      <Icon name="grid" className="size-5 text-muted" />
     </Card>
   );
 }

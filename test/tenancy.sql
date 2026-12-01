@@ -141,3 +141,29 @@ reset role;
 -- --- And the health view -----------------------------------------------
 select test_eq((select count(*)::int from public.enyn_health where status <> 'ok'),
                0, 'every health check reads ok');
+
+-- --- Deleting a parent ---------------------------------------------
+-- A composite key with ON DELETE SET NULL nulls every column in the key
+-- unless it is told which one — including workspace_id, which is NOT
+-- NULL. The failure reads like a constraint bug and is really a missing
+-- column list: deleting a project that had an invoice on it simply
+-- refused. Found by seeding twice.
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into invoices (client_id, project_id, number, amount, status, due_date)
+select c.id, p.id, 'AS-0001', 1200, 'sent', current_date + 7
+from clients c, projects p
+where c.name = 'Forma' and p.name = 'Forma website';
+
+delete from projects where name = 'Forma website';
+
+select test_eq((select count(*)::int from invoices where number = 'AS-0001'),
+               1, 'deleting a project keeps its invoice');
+select test_eq((select project_id from invoices where number = 'AS-0001'),
+               null::uuid, 'the invoice is detached from the project');
+select test_eq((select count(*)::int from invoices where workspace_id is null),
+               0, 'and it still belongs to the workspace');
+select test_eq((select count(*)::int from tasks),
+               0, 'the project''s own tasks go with it');

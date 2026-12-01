@@ -34,6 +34,15 @@
   --amber-text: #ffbd12;
   --amber-surface: #352a12;
   --accent-pink: #ee4ead;
+
+  /* Chart series. Not the same values as the UI teal: #0fc3d8 sits
+     outside the lightness band for marks on this surface, and the pair
+     has to be told apart by someone who cannot see the hue difference.
+     These two were run through the palette validator — every check
+     passes, with the colourblind separation in the band that obliges
+     labels and gaps on the bars, which the chart has. */
+  --series-income: #0f9bb0;
+  --series-outgoings: #ee4ead;
 }
 
 @theme inline {
@@ -50,6 +59,8 @@
   --color-amber: var(--amber-text);
   --color-amber-surface: var(--amber-surface);
   --color-pink: var(--accent-pink);
+  --color-income: var(--series-income);
+  --color-outgoings: var(--series-outgoings);
 
   --font-sans: var(--font-maven), ui-sans-serif, system-ui, sans-serif;
 

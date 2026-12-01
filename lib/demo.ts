@@ -1,4 +1,5 @@
 import type { Block } from "./calendar";
+import type { Finances } from "./finances";
 import type { Project } from "./projects";
 import type { TodayData } from "./today";
 
@@ -222,4 +223,40 @@ export function demoBlocks(from: Date, to: Date): Block[] {
   ];
 
   return week.filter((b) => b.from >= from.toISOString() && b.from < to.toISOString());
+}
+
+/** The same three clients, seen from Finances. */
+export function demoFinances(now: Date): Finances {
+  return {
+    monthLabel: new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London", month: "long", year: "numeric",
+    }).format(now),
+    income: 4500,
+    outgoings: 215,
+    owed: 2400,
+    taxPct: 25,
+    weeks: [
+      { label: "Week 1", income: 3600, outgoings: 180 },
+      { label: "Week 2", income: 0, outgoings: 20 },
+      { label: "Week 3", income: 900, outgoings: 0 },
+      { label: "Week 4", income: 0, outgoings: 15 },
+      { label: "Week 5", income: 0, outgoings: 0 },
+    ],
+    invoices: [
+      { id: "i1", number: "HF-0001", client: "Forma", amount: 3600, status: "paid", due: date(-20), late: 0, chases: 0 },
+      { id: "i2", number: "HF-0002", client: "Forma", amount: 2400, status: "sent", due: date(-18), late: 18, chases: 1 },
+      { id: "i3", number: "HF-0003", client: "Luma Studio", amount: 900, status: "paid", due: date(2), late: 0, chases: 0 },
+      { id: "i4", number: "HF-0004", client: "Orbit", amount: 4000, status: "draft", due: date(14), late: 0, chases: 0 },
+    ],
+    quotes: [
+      { id: "q1", number: "HF-Q-0003", client: "Forma", title: "Phase 2: shop and checkout", amount: 5400, status: "sent", validUntil: date(12) },
+      { id: "q2", number: "HF-Q-0004", client: "North Studio", title: "Brand refresh", amount: 2800, status: "draft", validUntil: null },
+    ],
+    expenses: [
+      { id: "e1", description: "Figma Professional", supplier: "Figma", amount: 15, date: date(-1), recurring: "monthly", receipt: true },
+      { id: "e2", description: "Supabase Pro", supplier: "Supabase", amount: 20, date: date(-4), recurring: "monthly", receipt: true },
+      { id: "e3", description: "Accountant", supplier: "Fenwick", amount: 180, date: date(-9), recurring: null, receipt: false },
+    ],
+    currency: "GBP",
+  };
 }

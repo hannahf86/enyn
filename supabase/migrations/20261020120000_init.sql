@@ -184,13 +184,31 @@ create table if not exists client_notes (
 create index if not exists client_notes_user_id_idx on client_notes (user_id);
 
 -- ---------------------------------------------------------------------------
+-- events (calendar entries behind "Make space for good work")
+-- ---------------------------------------------------------------------------
+create table if not exists events (
+  id           uuid primary key default gen_random_uuid(),
+  user_id      uuid not null references auth.users (id) on delete cascade,
+  project_id   uuid references projects (id) on delete set null,
+  client_id    uuid references clients (id) on delete set null,
+  title        text not null,
+  starts_at    timestamptz not null,
+  duration_min int not null default 30 check (duration_min >= 0),
+  confirmed    boolean not null default false,
+  created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now()
+);
+create index if not exists events_user_id_idx on events (user_id);
+create index if not exists events_starts_at_idx on events (user_id, starts_at);
+
+-- ---------------------------------------------------------------------------
 -- updated_at triggers
 -- ---------------------------------------------------------------------------
 do $$
 declare t text;
 begin
   foreach t in array array[
-    'profiles','clients','projects','tasks','invoices','time_entries','approvals','client_notes'
+    'profiles','clients','projects','tasks','invoices','time_entries','approvals','client_notes','events'
   ]
   loop
     execute format('drop trigger if exists set_updated_at on %I', t);
@@ -233,6 +251,7 @@ alter table invoices     enable row level security;
 alter table time_entries enable row level security;
 alter table approvals    enable row level security;
 alter table client_notes enable row level security;
+alter table events       enable row level security;
 
 -- profiles: keyed by id (= auth.uid())
 drop policy if exists "profiles_select_own" on profiles;
@@ -245,7 +264,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'clients','projects','tasks','invoices','time_entries','approvals','client_notes'
+    'clients','projects','tasks','invoices','time_entries','approvals','client_notes','events'
   ]
   loop
     execute format('drop policy if exists "%1$s_select_own" on %1$s', t);

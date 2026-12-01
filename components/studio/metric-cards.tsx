@@ -1,8 +1,8 @@
 // Studio metric cards
-// The "at a glance" row: four headline numbers. Lime and grape cards are
-// emphasised; the rest are plain panels.
+// The "at a glance" row: four headline numbers from the dashboard query. Labels
+// and copy are static; values come from the database.
 import { ArrowUpRight } from "lucide-react";
-import { metrics } from "@/lib/studio/data";
+import type { MetricData } from "@/lib/studio/queries";
 
 const toneClass: Record<string, string> = {
   lime: "bg-lime text-studio-bg",
@@ -10,10 +10,17 @@ const toneClass: Record<string, string> = {
   plain: "border border-studio-border bg-studio-panel text-studio-fg",
 };
 
-export function MetricCards() {
+export function MetricCards({ data }: { data: MetricData }) {
+  const cards = [
+    { label: "Overdue tasks", value: data.overdueTasks, hint: "A little focus goes a long way", tone: "lime" },
+    { label: "Active builds", value: data.activeBuilds, hint: "In progress across your studio", tone: "grape" },
+    { label: "Clients", value: data.clients, hint: "Good people, great projects", tone: "plain" },
+    { label: "Live sites", value: data.liveSites, hint: "Launched and looked after", tone: "plain" },
+  ];
+
   return (
     <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {metrics.map((m) => (
+      {cards.map((m) => (
         <div key={m.label} className={`rounded-2xl p-5 ${toneClass[m.tone]}`}>
           <div className="flex items-start justify-between">
             <span className="text-4xl font-semibold tracking-tight">{m.value}</span>

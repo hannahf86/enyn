@@ -198,6 +198,30 @@ export type Database = {
         Update: Partial<Database["public"]["Tables"]["client_notes"]["Insert"]>;
         Relationships: [];
       };
+      events: {
+        Row: {
+          id: string;
+          user_id: string;
+          project_id: string | null;
+          client_id: string | null;
+          title: string;
+          starts_at: string;
+          duration_min: number;
+          confirmed: boolean;
+        } & Timestamps;
+        Insert: {
+          id?: string;
+          user_id: string;
+          project_id?: string | null;
+          client_id?: string | null;
+          title: string;
+          starts_at: string;
+          duration_min?: number;
+          confirmed?: boolean;
+        } & Partial<Timestamps>;
+        Update: Partial<Database["public"]["Tables"]["events"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: Record<never, never>;
@@ -222,3 +246,4 @@ export type TimeEntry = Database["public"]["Tables"]["time_entries"]["Row"];
 export type Approval = Database["public"]["Tables"]["approvals"]["Row"];
 export type ClientNote = Database["public"]["Tables"]["client_notes"]["Row"];
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type StudioEvent = Database["public"]["Tables"]["events"]["Row"];

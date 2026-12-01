@@ -65,6 +65,12 @@ begin
     (v_uid, (select id from projects where user_id = v_uid and name = 'Resources build'),   (select id from clients where user_id = v_uid and name = 'Dr Sarah Feehan'), 'Resources layout',   'waiting'),
     (v_uid, (select id from projects where user_id = v_uid and name = 'Portfolio website'), (select id from clients where user_id = v_uid and name = 'Field & Form'),    'Can we use these images commercially?', 'queued');
 
+  -- Today's agenda (Make space for good work)
+  insert into events (user_id, project_id, client_id, title, starts_at, duration_min, confirmed) values
+    (v_uid, (select id from projects where user_id = v_uid and name = 'Resources build'), (select id from clients where user_id = v_uid and name = 'Dr Sarah Feehan'), 'Resources template', current_date + time '09:30', 60, false),
+    (v_uid, (select id from projects where user_id = v_uid and name = 'Site build'),      (select id from clients where user_id = v_uid and name = 'You Will Be CIC'),  'Design review call', current_date + time '13:00', 45, true),
+    (v_uid, null, null, 'Invoice follow-up', current_date + time '16:00', 15, false);
+
   -- Latest client note
   insert into client_notes (user_id, client_id, project_id, title, body) values
     (v_uid,

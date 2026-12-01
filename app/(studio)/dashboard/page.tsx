@@ -1,7 +1,8 @@
 // Studio overview page
-// The signed-in home. Composes the dashboard widgets over the auth-gated shell.
-// All widgets currently read placeholder data from lib/studio/data.ts.
+// The signed-in home. Fetches the dashboard data once and passes each slice to
+// the widgets (all reading from Supabase, scoped by RLS to the current user).
 import { SlidersHorizontal } from "lucide-react";
+import { getDashboardData } from "@/lib/studio/queries";
 import { MetricCards } from "@/components/studio/metric-cards";
 import { WorkDue } from "@/components/studio/work-due";
 import { MakeSpace } from "@/components/studio/make-space";
@@ -11,7 +12,12 @@ import { OverToYou } from "@/components/studio/over-to-you";
 import { ClientNotes } from "@/components/studio/client-notes";
 import { TimeTracking } from "@/components/studio/time-tracking";
 
-export default function DashboardPage() {
+// Data is per-request (auth + today's date); don't prerender.
+export const instant = false;
+
+export default async function DashboardPage() {
+  const data = await getDashboardData();
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex items-end justify-between gap-4">
@@ -29,21 +35,21 @@ export default function DashboardPage() {
         </button>
       </div>
 
-      <MetricCards />
+      <MetricCards data={data.metrics} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
-          <WorkDue />
-          <BuildPipeline />
+          <WorkDue tasks={data.tasksDue} />
+          <BuildPipeline projects={data.pipeline} />
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-            <OverToYou />
-            <ClientNotes />
-            <TimeTracking />
+            <OverToYou approvals={data.approvals} />
+            <ClientNotes note={data.note} />
+            <TimeTracking entries={data.time} />
           </div>
         </div>
         <div className="space-y-6">
-          <MakeSpace />
-          <Money />
+          <MakeSpace week={data.week} agenda={data.agenda} />
+          <Money data={data.money} />
         </div>
       </div>
     </div>

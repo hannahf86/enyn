@@ -6,9 +6,14 @@
 -- retainer. Enough to tell whether a screen works, which an empty
 -- database cannot.
 --
--- Run it after schema.sql and bootstrap_workspace(), as the owner:
+-- Two steps, and the first is easy to miss: running this file only
+-- DEFINES the function. Nothing happens until you call it.
 --
---   select public.seed_demo('you@example.com');
+--   1. run this whole file in the SQL editor (after schema.sql)
+--   2. select public.seed_demo('you@example.com');
+--
+-- "function public.seed_demo(unknown) does not exist" means step 1 has
+-- not happened.
 --
 -- Idempotent — it clears its own rows first, so running it again gives
 -- you the same three projects rather than nine. It only ever touches the

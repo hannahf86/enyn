@@ -156,7 +156,9 @@ proxy.ts           session refresh, and the dev sign-in
 4. To name it something better:
    `select public.bootstrap_workspace('Your Studio','you','you@example.com','HF');`
    It renames the one the trigger made rather than adding a second.
-5. `select public.seed_demo('you@example.com');` for the three demo clients.
+5. For the three demo clients: run `supabase/seed.sql` — which defines
+   the function and nothing else — and then call it:
+   `select public.seed_demo('you@example.com');`
 6. Fill in `.env.local` from `.env.example`, including `ENYN_DEV_EMAIL`
    and `ENYN_DEV_PASSWORD`.
 7. `select * from public.enyn_health;` — six rows, all `ok`.

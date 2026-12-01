@@ -3,6 +3,7 @@ import type { Client } from "./clients";
 import type { Finances } from "./finances";
 import type { Notebook } from "./notes";
 import type { Plan } from "./social";
+import type { Thread } from "./inbox";
 import type { Project } from "./projects";
 import type { TodayData } from "./today";
 
@@ -404,4 +405,41 @@ export function demoSocial(): Plan {
   ];
 
   return { accounts, posts };
+}
+
+/** Two threads, one of them waiting on you. */
+export function demoInbox(): Thread[] {
+  const [forma, orbit] = demoProjects();
+
+  return [
+    {
+      id: "dt2", subject: "Offline sync — edge cases",
+      client: { id: orbit.client.id, name: orbit.client.name },
+      project: { id: orbit.id, name: orbit.name },
+      lastAt: at(-1, "16:20"), unread: 1,
+      messages: [
+        { id: "dm4", author: "client", authorName: "Noah Williams",
+          body: "What happens if someone edits the same record on two devices while offline?",
+          at: at(-1, "16:20"), readByOwner: false },
+      ],
+    },
+    {
+      id: "dt1", subject: "Product photography",
+      client: { id: forma.client.id, name: forma.client.name },
+      project: { id: forma.id, name: forma.name },
+      lastAt: at(-2, "09:15"), unread: 1,
+      messages: [
+        { id: "dm1", author: "owner", authorName: "You",
+          body: "Morning Mia — the homepage is nearly there. The last thing I need is the "
+              + "product photography; happy to work from anything you have, even phone shots.",
+          at: at(-9, "08:30"), readByOwner: true },
+        { id: "dm2", author: "client", authorName: "Mia Chen",
+          body: "Sorry, been flat out. The shoot is Thursday so I should have something by the weekend.",
+          at: at(-7, "11:02"), readByOwner: true },
+        { id: "dm3", author: "client", authorName: "Mia Chen",
+          body: "Thursday moved. I will chase the photographer today.",
+          at: at(-2, "09:15"), readByOwner: false },
+      ],
+    },
+  ];
 }

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Sidebar, NavItems } from "@/components/sidebar";
 import { ActiveNav, Breadcrumb, BreadcrumbText, SearchBox } from "@/components/here";
 import { Identity, IdentityPending } from "./identity";
+import { Unread } from "./unread";
 
 export default function WorkspaceLayout({
   children,
@@ -16,7 +17,15 @@ export default function WorkspaceLayout({
         // the shell with nothing highlighted, and again with.
         nav={
           <Suspense fallback={<NavItems active={null} />}>
-            <ActiveNav />
+            <ActiveNav
+              slots={{
+                "/inbox": (
+                  <Suspense fallback={null}>
+                    <Unread />
+                  </Suspense>
+                ),
+              }}
+            />
           </Suspense>
         }
         footer={

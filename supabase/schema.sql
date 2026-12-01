@@ -490,7 +490,65 @@ begin
 end $$;
 
 -- ============================================================
--- 6. THE SOCIAL MEDIA PLAN
+-- 6. TALKING TO A CLIENT
+-- ============================================================
+-- A conversation belongs to a client and usually to one of their
+-- projects. Built for two sides from the start even though only one of
+-- them has a screen today: retrofitting "who said this, and has the
+-- other one read it" onto a table that assumed a single author is the
+-- kind of change that rewrites every row.
+
+create table if not exists conversations (
+  id           uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
+  client_id    uuid not null,
+  -- Most threads are about a project. Some are about the relationship.
+  project_id   uuid,
+  subject      text not null,
+  -- Denormalised so an inbox can be ordered without reading messages.
+  -- The application maintains it; a trigger would do it better, and
+  -- that is a change to make when something forgets rather than now.
+  last_message_at timestamptz not null default now(),
+  closed_at    timestamptz,
+  created_at   timestamptz not null default now(),
+
+  unique (workspace_id, id),
+  constraint conversations_client_fk
+    foreign key (workspace_id, client_id) references clients (workspace_id, id) on delete cascade,
+  constraint conversations_project_fk
+    foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete set null (project_id)
+);
+
+create index if not exists conversations_recent_idx
+  on conversations (workspace_id, last_message_at desc);
+
+create table if not exists messages (
+  id              uuid primary key default gen_random_uuid(),
+  workspace_id    uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
+  conversation_id uuid not null,
+  -- Which side, not which user id. What matters when reading a thread
+  -- back is who was speaking, and a client whose account is revoked
+  -- later should not take their half of the conversation with them.
+  author          text not null check (author in ('owner', 'client')),
+  author_name     text,
+  body            text not null,
+  -- Read state per side: "unread" means something different to each of
+  -- them, and one column would have to lie to one of them.
+  read_by_owner_at  timestamptz,
+  read_by_client_at timestamptz,
+  created_at      timestamptz not null default now(),
+
+  unique (workspace_id, id),
+  constraint messages_conversation_fk
+    foreign key (workspace_id, conversation_id) references conversations (workspace_id, id) on delete cascade
+);
+
+create index if not exists messages_thread_idx on messages (conversation_id, created_at);
+create index if not exists messages_unread_idx
+  on messages (workspace_id) where read_by_owner_at is null;
+
+-- ============================================================
+-- 7. THE SOCIAL MEDIA PLAN
 -- ============================================================
 -- Planning, not publishing and not analytics. Nothing here talks to
 -- LinkedIn, Instagram or Bluesky: a scheduled post is a reminder to post,
@@ -547,7 +605,7 @@ create table if not exists social_posts (
 create index if not exists posts_planned_idx on social_posts (workspace_id, planned_for);
 
 -- ============================================================
--- 7. MONEY
+-- 8. MONEY
 -- ============================================================
 
 create table if not exists workspace_settings (
@@ -694,7 +752,7 @@ create table if not exists expenses (
 create index if not exists expenses_when_idx on expenses (workspace_id, spent_on desc);
 
 -- ============================================================
--- 8. THE BOUNDARY
+-- 9. THE BOUNDARY
 -- ============================================================
 
 -- Nothing is readable by the anon key. It ships in the browser bundle, so
@@ -762,7 +820,7 @@ begin
   foreach t in array array[
     'clients', 'stages', 'projects', 'milestones', 'tasks', 'project_files',
     'time_blocks', 'time_entries', 'notes', 'goals',
-    'social_accounts', 'social_posts',
+    'social_accounts', 'social_posts', 'conversations', 'messages',
     'workspace_settings', 'quotes', 'invoices', 'invoice_line_items', 'expenses'
   ]
   loop
@@ -776,7 +834,7 @@ begin
 end $$;
 
 -- ============================================================
--- 9. STARTING A WORKSPACE
+-- 10. STARTING A WORKSPACE
 -- ============================================================
 -- There is no sign-up flow yet, so the first workspace is created by hand.
 -- A function rather than a page of INSERTs with UUIDs pasted between them:
@@ -849,7 +907,7 @@ revoke all on function public.bootstrap_workspace(text, text, text, text)
   from public, anon, authenticated;
 
 -- ============================================================
--- 10. IS IT ACTUALLY RIGHT?
+-- 11. IS IT ACTUALLY RIGHT?
 -- ============================================================
 -- select * from public.enyn_health;  -- every row should read 'ok'
 

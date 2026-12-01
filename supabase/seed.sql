@@ -29,6 +29,7 @@ declare
   m_id      uuid;
   inv       uuid;
   g_dev     uuid;
+  conv      uuid;
   monday    date := date_trunc('week', current_date)::date;
 begin
   select u.id into uid from auth.users u where lower(u.email) = lower(owner_email);
@@ -57,6 +58,7 @@ begin
   -- project — the development block, the admin task, the personal note —
   -- so those go explicitly, or a second run leaves two of each.
   delete from clients where workspace_id = ws and name in ('Forma', 'Orbit', 'Luma Studio');
+  delete from conversations where workspace_id = ws;
   delete from time_blocks where workspace_id = ws;
   delete from time_entries where workspace_id = ws;
   delete from tasks where workspace_id = ws;
@@ -204,6 +206,33 @@ begin
     (ws, p_orbit, null, 210, 'Sync queue',         monday + 2),
     (ws, p_luma,  null, 120, 'Guidelines tidy-up', monday + 1);
 
+  -- --- A thread with two sides to it ----------------------------------
+  insert into conversations (workspace_id, client_id, project_id, subject, last_message_at)
+  values (ws, c_forma, p_forma, 'Product photography', now() - interval '2 days')
+  returning id into conv;
+
+  insert into messages (workspace_id, conversation_id, author, author_name, body, read_by_owner_at, created_at)
+  values
+    (ws, conv, 'owner', 'You',
+     'Morning Mia — the homepage is nearly there. The last thing I need is the product photography; happy to work from anything you have, even phone shots.',
+     now() - interval '9 days', now() - interval '9 days'),
+    (ws, conv, 'client', 'Mia Chen',
+     'Sorry, been flat out. The shoot is Thursday so I should have something by the weekend.',
+     now() - interval '7 days', now() - interval '7 days'),
+    (ws, conv, 'client', 'Mia Chen',
+     'Thursday moved. I will chase the photographer today.',
+     null, now() - interval '2 days');
+
+  insert into conversations (workspace_id, client_id, project_id, subject, last_message_at)
+  values (ws, c_orbit, p_orbit, 'Offline sync — edge cases', now() - interval '1 day')
+  returning id into conv;
+
+  insert into messages (workspace_id, conversation_id, author, author_name, body, read_by_owner_at, created_at)
+  values
+    (ws, conv, 'client', 'Noah Williams',
+     'What happens if someone edits the same record on two devices while offline?',
+     null, now() - interval '1 day');
+
   -- --- The rest of the business ---------------------------------------
   insert into expenses (workspace_id, description, supplier, category, amount, spent_on, recurring)
   values
@@ -251,7 +280,8 @@ begin
     (select count(*) from milestones where workspace_id = ws),
     (select count(*) from tasks      where workspace_id = ws),
     (select count(*) from invoices   where workspace_id = ws),
-    (select count(*) from time_blocks where workspace_id = ws));
+    (select count(*) from time_blocks where workspace_id = ws))
+    || format(' %s conversations.', (select count(*) from conversations where workspace_id = ws));
 end $$;
 
 revoke all on function public.seed_demo(text, boolean) from public, anon, authenticated;

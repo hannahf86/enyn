@@ -6,8 +6,8 @@ import { NavItems } from "./sidebar";
 import { Icon } from "./icons";
 
 /** The nav, once the browser has told us where we are. */
-export function ActiveNav() {
-  return <NavItems active={usePathname()} />;
+export function ActiveNav({ slots }: { slots?: Record<string, React.ReactNode> }) {
+  return <NavItems active={usePathname()} slots={slots} />;
 }
 
 export function Breadcrumb() {

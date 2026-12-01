@@ -12,7 +12,13 @@ import Link from "next/link";
  * behind a boundary — and a boundary needs a fallback that is this nav,
  * not an approximation of it.
  */
-export function NavItems({ active }: { active: string | null }) {
+export function NavItems({
+  active, slots,
+}: {
+  active: string | null;
+  /** Server-rendered extras, keyed by href — the inbox's unread count. */
+  slots?: Record<string, React.ReactNode>;
+}) {
   return (
     <ul className="mt-3 space-y-1 px-4">
       {NAV.map((item) => {
@@ -29,6 +35,9 @@ export function NavItems({ active }: { active: string | null }) {
             >
               <Icon name={item.icon} />
               {item.label}
+              {slots?.[item.href] ? (
+                <span className="ml-auto">{slots[item.href]}</span>
+              ) : null}
             </Link>
           </li>
         );

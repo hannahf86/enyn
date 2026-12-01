@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { PageHeader, NotBuiltYet, PrimaryButton } from "@/components/ui";
+import { PageHeader, PrimaryButton } from "@/components/ui";
 import { TodayDate } from "./date";
+import { Dashboard, DashboardPending } from "./dashboard";
 
 export default function Page() {
   return (
@@ -15,7 +16,11 @@ export default function Page() {
         lede="A little structure. More room to create."
         action={<PrimaryButton>+ Plan your day</PrimaryButton>}
       />
-      <NotBuiltYet what="The dashboard" />
+      {/* Everything below reads the session, so it streams in behind a
+          boundary while the header above is already on screen. */}
+      <Suspense fallback={<DashboardPending />}>
+        <Dashboard />
+      </Suspense>
     </>
   );
 }

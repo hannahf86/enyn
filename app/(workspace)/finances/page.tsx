@@ -24,7 +24,7 @@ export default function Page() {
 const STATUS: Record<InvoiceRow["status"], { label: string; tone: string }> = {
   draft: { label: "Draft", tone: "bg-subtle text-muted" },
   sent: { label: "Sent", tone: "bg-subtle text-link" },
-  paid: { label: "Paid", tone: "bg-subtle text-income" },
+  paid: { label: "Paid", tone: "bg-subtle text-positive" },
   written_off: { label: "Written off", tone: "bg-subtle text-muted" },
 };
 
@@ -42,7 +42,7 @@ async function Money() {
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Tile label="Income" value={money(f.income, f.currency)} note="Received this month" />
         <Tile label="Outgoings" value={money(f.outgoings, f.currency)} note="Tools, services, expenses" />
-        <Tile label="Net" value={money(net, f.currency)} note="Income minus outgoings" tone="text-income" />
+        <Tile label="Net" value={money(net, f.currency)} note="Income minus outgoings" tone="text-positive" />
         <Tile
           label="Set aside for tax"
           value={money(setAside, f.currency)}

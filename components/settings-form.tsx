@@ -32,7 +32,7 @@ export function SettingsForm({
         {state ? (
           <p
             role="status"
-            className={`text-body ${state.ok ? "text-income" : "text-amber"}`}
+            className={`text-body ${state.ok ? "text-positive" : "text-amber"}`}
           >
             {state.message}
           </p>

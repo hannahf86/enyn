@@ -43,6 +43,42 @@
      labels and gaps on the bars, which the chart has. */
   --series-income: #0f9bb0;
   --series-outgoings: #ee4ead;
+
+  /* Status, not series. A chart mark only has to clear 3:1 against its
+     surface; the word "Paid" at twelve pixels has to clear 4.5:1, and
+     the series teal does not on white. Keeping them apart also follows
+     the rule that status colours are never reused as a series. */
+  --positive: #0fc3d8;
+}
+
+/* ------------------------------------------------------------------
+   Light.
+                                                                      
+   Chosen, not derived: a dark palette flipped by inverting lightness
+   produces muddy mid-greys and a teal that reads as grey on white.
+   Every pair below was measured rather than eyeballed — body text and
+   links clear 4.5:1 against the surface they sit on, UI borders and
+   chart marks clear 3:1, and the two chart series keep their values
+   because they pass the palette validator against white as well as
+   against the dark surface.
+   ------------------------------------------------------------------ */
+:root[data-theme="light"] {
+  --workspace: #f5f6fb;
+  --surface: #ffffff;
+  --subtle: #eceff8;
+  --selected: #e5e1fb;
+  --border: #dcdfeb;
+  --control-border: #8b93b0;
+
+  --text: #0c1020;
+  --text-muted: #555d78;
+
+  --action: #4a41d8;
+  --link: #0a7382;
+  --amber-text: #8a5a00;
+  --amber-surface: #fcf1d8;
+  --accent-pink: #b52b78;
+  --positive: #0a7382;
 }
 
 @theme inline {
@@ -61,6 +97,7 @@
   --color-pink: var(--accent-pink);
   --color-income: var(--series-income);
   --color-outgoings: var(--series-outgoings);
+  --color-positive: var(--positive);
 
   --font-sans: var(--font-maven), ui-sans-serif, system-ui, sans-serif;
 
@@ -81,6 +118,12 @@ body {
   background: var(--workspace);
   color: var(--text);
 }
+
+/* The theme switch shows one label or the other. Both are in the
+   markup and CSS picks: a label chosen in JavaScript would not match
+   what the server rendered, and the mismatch is a hydration error. */
+:root[data-theme="light"] .only-dark { display: none; }
+:root:not([data-theme="light"]) .only-light { display: none; }
 
 /* Never let a focus ring disappear: this is a keyboard-driven product and
    the cards can be moved without a mouse. */

@@ -30,7 +30,7 @@ const STATUS: Record<Post["status"], string> = {
   idea: "bg-subtle text-muted",
   draft: "bg-subtle text-muted",
   scheduled: "bg-subtle text-link",
-  posted: "bg-subtle text-income",
+  posted: "bg-subtle text-positive",
 };
 
 async function PlanView({ search }: { search: Promise<{ on?: string }> }) {

@@ -1,0 +1,143 @@
+-- Does the boundary hold?
+--
+-- Two workspaces, two people, and a set of things the second person must
+-- not be able to do. Run against a local database after shim.sql and
+-- schema.sql. Any failure raises and stops the run.
+--
+-- These are the tests worth having: every one of them is a bug that was
+-- actually shipped at some point in the system Enyn replaces.
+
+\set ON_ERROR_STOP on
+set client_min_messages = notice;
+
+create or replace function test_eq(got anyelement, want anyelement, what text)
+returns void language plpgsql as $$
+begin
+  if got is distinct from want then
+    raise exception 'FAIL: % — got %, wanted %', what, got, want;
+  end if;
+  raise notice 'ok: %', what;
+end $$;
+
+create or replace function test_refused(stmt text, what text)
+returns void language plpgsql as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    raise notice 'ok: % (%)', what, sqlstate;
+    return;
+  end;
+  raise exception 'FAIL: % — the statement was allowed', what;
+end $$;
+
+-- --- Two people, two workspaces ---------------------------------------
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'ada@example.com'),
+  ('22222222-2222-2222-2222-222222222222', 'grace@example.com')
+on conflict do nothing;
+
+select public.bootstrap_workspace('Ada Studio',   'ada',   'ada@example.com',   'AS');
+select public.bootstrap_workspace('Grace Studio', 'grace', 'grace@example.com', 'GS');
+
+-- --- Ada fills her workspace ------------------------------------------
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+-- Note what is NOT being passed: no workspace_id anywhere. The column
+-- default resolves it from the session. A route that forgets still writes
+-- a correctly owned row.
+insert into clients (name, email) values ('Forma', 'mia@forma.studio');
+insert into projects (client_id, name, stage_id)
+  select c.id, 'Forma website', s.id from clients c, stages s
+  where c.name = 'Forma' and s.key = 'design';
+insert into milestones (project_id, stage_id, name)
+  select p.id, p.stage_id, 'Homepage' from projects p where p.name = 'Forma website';
+insert into tasks (project_id, milestone_id, title, status, blocked_at, blocked_on)
+  select p.id, m.id, 'Finalise homepage designs', 'blocked', now() - interval '9 days', 'client'
+  from projects p join milestones m on m.project_id = p.id where p.name = 'Forma website';
+
+select test_eq((select count(*)::int from clients),  1, 'Ada sees her one client');
+select test_eq((select count(*)::int from projects), 1, 'Ada sees her one project');
+select test_eq((select workspace_id from clients limit 1),
+               (select id from workspaces where slug = 'ada'),
+               'the default filled workspace_id in without being asked');
+
+-- --- Grace sees none of it --------------------------------------------
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+
+select test_eq((select count(*)::int from clients),       0, 'Grace sees none of Ada''s clients');
+select test_eq((select count(*)::int from projects),      0, 'Grace sees none of Ada''s projects');
+select test_eq((select count(*)::int from milestones),    0, 'Grace sees none of Ada''s milestones');
+select test_eq((select count(*)::int from tasks),         0, 'Grace sees none of Ada''s tasks');
+select test_eq((select count(*)::int from workspaces),    1, 'Grace sees only her own workspace');
+select test_eq((select count(*)::int from memberships),   1, 'Grace sees only her own membership');
+
+-- Not found beats forbidden: an update that matches nothing is not an
+-- error, it is zero rows. Grace cannot tell whether the row exists.
+with gone as (update clients set name = 'mine now' where name = 'Forma' returning 1)
+select test_eq((select count(*)::int from gone), 0, 'Grace cannot rename Ada''s client');
+
+-- --- The row that belongs to two workspaces ---------------------------
+-- The composite key's whole job. Grace carries her own workspace_id and
+-- points at Ada's project: nothing leaks, but the row would belong to two
+-- tenants at once, and that must be unwritable rather than merely unwritten.
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+create temp table ada_ids as select (select id from projects where name = 'Forma website') as project_id;
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', false);
+
+select test_refused(
+  format('insert into tasks (project_id, title) values (%L, ''stolen'')',
+         (select project_id from ada_ids)),
+  'a task cannot point at another workspace''s project');
+
+select test_refused(
+  format('insert into milestones (project_id, stage_id, name) select %L, s.id, ''stolen'' from stages s limit 1',
+         (select project_id from ada_ids)),
+  'a milestone cannot point at another workspace''s project');
+
+-- --- Writing into someone else's workspace ----------------------------
+select test_refused(
+  format('insert into clients (workspace_id, name) values (%L, ''smuggled'')',
+         (select id from workspaces where slug = 'ada')),
+  'a client cannot be inserted into another workspace');
+
+-- --- The shapes the database refuses ----------------------------------
+reset role;
+select test_refused(
+  'insert into memberships (user_id, workspace_id, role) values
+     (''22222222-2222-2222-2222-222222222222'',
+      (select id from workspaces where slug = ''grace''), ''client'')',
+  'a client membership with no client is refused');
+
+select test_refused(
+  format('insert into tasks (workspace_id, title, status) values (%L, ''x'', ''blocked'')',
+         (select id from workspaces where slug = 'ada')),
+  'a blocked task with no blocked_at is refused');
+
+select test_refused(
+  format('insert into notes (workspace_id, kind, title) values (%L, ''meeting'', ''x'')',
+         (select id from workspaces where slug = 'ada')),
+  'a meeting note attached to nobody is refused');
+
+select test_refused(
+  format('insert into time_blocks (workspace_id, title, starts_at, ends_at)
+          values (%L, ''x'', now(), now() - interval ''1 hour'')',
+         (select id from workspaces where slug = 'ada')),
+  'a block that ends before it starts is refused');
+
+select test_refused(
+  format('insert into project_files (workspace_id, project_id, name)
+          select %L, p.id, ''x'' from projects p limit 1',
+         (select id from workspaces where slug = 'ada')),
+  'a file with neither a path nor a link is refused');
+
+-- --- Anon --------------------------------------------------------------
+set role anon;
+select test_refused('select count(*) from clients', 'anon cannot read clients');
+select test_refused('select count(*) from invoices', 'anon cannot read invoices');
+reset role;
+
+-- --- And the health view -----------------------------------------------
+select test_eq((select count(*)::int from public.enyn_health where status <> 'ok'),
+               0, 'every health check reads ok');

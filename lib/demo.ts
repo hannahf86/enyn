@@ -2,6 +2,7 @@ import type { Block } from "./calendar";
 import type { Client } from "./clients";
 import type { Finances } from "./finances";
 import type { Notebook } from "./notes";
+import type { Plan } from "./social";
 import type { Project } from "./projects";
 import type { TodayData } from "./today";
 
@@ -367,4 +368,40 @@ export function demoNotes(): Notebook {
       },
     ],
   };
+}
+
+/** A fortnight with some gaps in it, which is the point. */
+export function demoSocial(): Plan {
+  const accounts = [
+    { id: "sa-li", platform: "LinkedIn", handle: "@alexmorgan" },
+    { id: "sa-ig", platform: "Instagram", handle: "@alex.makes" },
+    { id: "sa-bs", platform: "Bluesky", handle: "@alex.bsky.social" },
+  ];
+
+  const posts: Plan["posts"] = [
+    { id: "sp1", accountId: "sa-li", platform: "LinkedIn",
+      title: "From wireframe to a thoughtful homepage",
+      body: "The bit nobody shows: three rounds of nav before the simple one.",
+      format: "text", status: "scheduled", plannedFor: at(1, "09:00"), project: "Forma website" },
+    { id: "sp2", accountId: "sa-li", platform: "LinkedIn",
+      title: "Three small accessibility wins", body: null,
+      format: "carousel", status: "draft", plannedFor: at(3, "10:00"), project: null },
+    { id: "sp3", accountId: "sa-bs", platform: "Bluesky",
+      title: "Offline-first is mostly about trust", body: null,
+      format: "text", status: "draft", plannedFor: at(4, "12:00"), project: "Orbit app" },
+    { id: "sp4", accountId: "sa-ig", platform: "Instagram",
+      title: "Behind the scenes: the Luma guidelines", body: null,
+      format: "carousel", status: "scheduled", plannedFor: at(8, "11:00"), project: "Luma identity" },
+    { id: "sp5", accountId: "sa-li", platform: "LinkedIn",
+      title: "What a discovery workshop actually costs", body: null,
+      format: "text", status: "idea", plannedFor: null, project: null },
+    { id: "sp6", accountId: "sa-bs", platform: "Bluesky",
+      title: "The composite foreign key story", body: null,
+      format: "text", status: "idea", plannedFor: null, project: null },
+    { id: "sp7", accountId: "sa-ig", platform: "Instagram",
+      title: "Workspace, end of year", body: null,
+      format: "image", status: "idea", plannedFor: null, project: null },
+  ];
+
+  return { accounts, posts };
 }

@@ -220,6 +220,9 @@ begin
     (ws, 'development', 'Three.js course notes',
      'Scene, camera, renderer. The camera is the thing I keep getting wrong.');
 
+  -- Some dated, some not. An idea with no date is the whole point of a
+  -- backlog: it is the thing you write down so a thin week has
+  -- something to draw on.
   insert into social_posts (workspace_id, account_id, title, format, status, planned_for, project_id)
   select ws, a.id, p.title, p.format, p.status, p.planned, p.project
   from social_accounts a
@@ -229,7 +232,15 @@ begin
     ('LinkedIn',  'Three small accessibility wins',          'carousel', 'draft',
        (monday + 3) + time '10:00', null),
     ('Bluesky',   'Offline-first is mostly about trust',     'text',     'draft',
-       (monday + 4) + time '12:00', p_orbit)
+       (monday + 4) + time '12:00', p_orbit),
+    ('Instagram', 'Behind the scenes: the Luma guidelines',  'carousel', 'scheduled',
+       (monday + 8) + time '11:00', p_luma),
+    ('LinkedIn',  'What a discovery workshop actually costs','text',     'idea',
+       null, null),
+    ('Bluesky',   'The composite foreign key story',         'text',     'idea',
+       null, null),
+    ('Instagram', 'Workspace, end of year',                  'image',    'idea',
+       null, null)
   ) as p(platform, title, format, status, planned, project)
     on lower(a.platform) = lower(p.platform) and a.workspace_id = ws;
 

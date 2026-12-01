@@ -70,16 +70,16 @@ begin
   select id into s_hand  from stages where workspace_id = ws and key = 'handover';
 
   -- --- The people -----------------------------------------------------
-  insert into clients (workspace_id, name, company, email, time_zone, hours_from, hours_to)
-  values (ws, 'Forma', 'Forma', 'mia@forma.studio', 'Europe/London', '09:00', '17:00')
+  insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
+  values (ws, 'Forma', 'Forma Studio Ltd', 'Mia Chen', 'mia@forma.studio', 'Europe/London', '09:00', '17:00')
   returning id into c_forma;
 
-  insert into clients (workspace_id, name, company, email, time_zone, hours_from, hours_to)
-  values (ws, 'Orbit', 'Orbit App Ltd', 'noah@orbit.app', 'America/New_York', '09:00', '18:00')
+  insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
+  values (ws, 'Orbit', 'Orbit App Ltd', 'Noah Williams', 'noah@orbit.app', 'America/New_York', '09:00', '18:00')
   returning id into c_orbit;
 
-  insert into clients (workspace_id, name, company, email, time_zone, hours_from, hours_to)
-  values (ws, 'Luma Studio', 'Luma', 'hello@luma.studio', 'Europe/London', '10:00', '16:00')
+  insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
+  values (ws, 'Luma Studio', 'Luma', 'Ada Shah', 'hello@luma.studio', 'Europe/London', '10:00', '16:00')
   returning id into c_luma;
 
   -- --- Forma: mid-design, one invoice paid, one overdue ---------------

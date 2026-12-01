@@ -119,3 +119,17 @@ export function daysSince(at: Date, now: Date): number {
     Math.round((startOfDay(now).getTime() - startOfDay(at).getTime()) / 86_400_000),
   );
 }
+
+/** "October 2026" — the right grain for "a client since". */
+export function monthLabel(at: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: ZONE,
+    month: "long",
+    year: "numeric",
+  }).format(at);
+}
+
+/** "1 day", "9 days" — the plural is not optional. */
+export function dayCount(days: number): string {
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}

@@ -1,4 +1,5 @@
 import type { Block } from "./calendar";
+import type { Client } from "./clients";
 import type { Finances } from "./finances";
 import type { Project } from "./projects";
 import type { TodayData } from "./today";
@@ -37,7 +38,7 @@ export function demoProjects(): Project[] {
       fee: 7200,
       retainerHours: null,
       client: {
-        id: "demo-c-forma", name: "Mia Chen", company: "Forma",
+        id: "demo-c-forma", name: "Forma", company: "Forma Studio Ltd", contact: "Mia Chen",
         email: "mia@forma.studio", timeZone: "Europe/London", hours: "09:00–17:00",
       },
       milestones: [
@@ -92,7 +93,7 @@ export function demoProjects(): Project[] {
       fee: 12000,
       retainerHours: null,
       client: {
-        id: "demo-c-orbit", name: "Noah Williams", company: "Orbit App Ltd",
+        id: "demo-c-orbit", name: "Orbit", company: "Orbit App Ltd", contact: "Noah Williams",
         email: "noah@orbit.app", timeZone: "America/New_York", hours: "09:00–18:00",
       },
       milestones: [
@@ -132,7 +133,7 @@ export function demoProjects(): Project[] {
       fee: 900,
       retainerHours: 8,
       client: {
-        id: "demo-c-luma", name: "Ada Shah", company: "Luma Studio",
+        id: "demo-c-luma", name: "Luma Studio", company: "Luma", contact: "Ada Shah",
         email: "hello@luma.studio", timeZone: "Europe/London", hours: "10:00–16:00",
       },
       milestones: [
@@ -259,4 +260,48 @@ export function demoFinances(now: Date): Finances {
     ],
     currency: "GBP",
   };
+}
+
+/** The same three, seen from Clients. */
+export function demoClients(): Client[] {
+  const projects = demoProjects();
+  const money: Record<string, Client["money"]> = {
+    "demo-c-forma": { invoiced: 6000, paid: 3600, owed: 2400, overdue: 2400 },
+    "demo-c-orbit": { invoiced: 0, paid: 0, owed: 0, overdue: 0 },
+    "demo-c-luma": { invoiced: 900, paid: 900, owed: 0, overdue: 0 },
+  };
+  const phones: Record<string, string | null> = {
+    "demo-c-forma": "+44 7700 900412",
+    "demo-c-orbit": null,
+    "demo-c-luma": "+44 7700 900188",
+  };
+
+  return projects.map((p) => ({
+    id: p.client.id,
+    name: p.client.name,
+    company: p.client.company,
+    contact: p.client.contact,
+    email: p.client.email,
+    phone: phones[p.client.id] ?? null,
+    website: p.client.id === "demo-c-forma" ? "forma.studio" : null,
+    timeZone: p.client.timeZone,
+    hours: p.client.hours,
+    notes: p.client.id === "demo-c-orbit"
+      ? "Prefers everything in writing. Five hours behind."
+      : null,
+    archived: false,
+    since: at(p.client.id === "demo-c-luma" ? -120 : -60),
+    projects: [{
+      id: p.id,
+      name: p.name,
+      stage: p.stage ? p.stage[0].toUpperCase() + p.stage.slice(1) : null,
+      status: p.status,
+      kind: p.kind,
+      waiting: p.tasks.filter((t) => t.status === "blocked").length,
+    }],
+    money: money[p.client.id],
+    lastMet: p.notes[0]
+      ? { title: p.notes[0].title, at: p.notes[0].metAt as string, days: 1 }
+      : null,
+  }));
 }

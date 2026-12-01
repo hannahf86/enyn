@@ -45,8 +45,11 @@ create table if not exists workspaces (
 create table if not exists clients (
   id            uuid primary key default gen_random_uuid(),
   workspace_id  uuid not null references workspaces (id) on delete cascade,
+  -- Who you invoice: "Forma". Distinct from the person you actually
+  -- talk to, who changes jobs while the client stays the client.
   name          text not null,
   company       text,
+  contact_name  text,
   email         text,
   phone         text,
   website       text,

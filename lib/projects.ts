@@ -81,8 +81,11 @@ export type Project = {
   retainerHours: number | null;
   client: {
     id: string;
+    /** Who you invoice. */
     name: string;
     company: string | null;
+    /** Who you actually talk to. */
+    contact: string | null;
     email: string | null;
     timeZone: string | null;
     hours: string | null;
@@ -119,7 +122,7 @@ export async function loadProjects(): Promise<Project[]> {
     await Promise.all([
       supabase.from("projects").select(
         "id, name, summary, kind, status, due_date, fee, retainer_hours, stage_id," +
-          " stages(key), clients(id, name, company, email, time_zone, hours_from, hours_to)",
+          " stages(key), clients(id, name, company, contact_name, email, time_zone, hours_from, hours_to)",
       ).eq("archived", false).order("created_at"),
       supabase.from("milestones").select("id, project_id, name, status, due_date, stages(key)").order("order_index"),
       supabase.from("tasks").select("id, project_id, title, status, due_date, blocked_at, blocked_on, milestones(name)").order("order_index"),
@@ -153,6 +156,7 @@ export async function loadProjects(): Promise<Project[]> {
         id: p.clients?.id ?? "",
         name: p.clients?.name ?? "—",
         company: p.clients?.company ?? null,
+        contact: p.clients?.contact_name ?? null,
         email: p.clients?.email ?? null,
         timeZone: p.clients?.time_zone ?? null,
         hours:

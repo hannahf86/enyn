@@ -242,8 +242,12 @@ async function Detail({
 
         <div className="space-y-6">
           <Card title="Your client">
-            <p className="text-subhead">{project.client.name}</p>
-            <p className="mt-1 text-body text-muted">{project.client.company}</p>
+            <p className="text-subhead">
+              {project.client.contact ?? project.client.name}
+            </p>
+            <p className="mt-1 text-body text-muted">
+              {project.client.contact ? project.client.name : project.client.company}
+            </p>
             {project.client.email ? (
               <a href={`mailto:${project.client.email}`} className="mt-4 block text-body text-link">
                 {project.client.email} ↗

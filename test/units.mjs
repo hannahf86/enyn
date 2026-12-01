@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { parseLayout, reorder, DEFAULT_LAYOUT } from "../lib/cards.ts";
 import {
   startOfDay, weekRange, isoDate, clockTime, dayLabel, daysSince, addDays,
+  dayCount, monthLabel,
 } from "../lib/dates.ts";
 
 test("an empty layout is the default order", () => {
@@ -194,4 +195,14 @@ test("a short block says how short it is, so it can be drawn as one line", () =>
   assert.equal(half.minutes, 30);
   const [clipped] = layoutDay([block("b", "2026-12-01T06:00:00Z", "2026-12-01T09:00:00Z")], day);
   assert.equal(clipped.minutes, 60, "only the visible part counts");
+});
+
+test("a day is a day and two are days", () => {
+  assert.equal(dayCount(1), "1 day");
+  assert.equal(dayCount(0), "0 days");
+  assert.equal(dayCount(9), "9 days");
+});
+
+test("a client since reads as a month, not a weekday", () => {
+  assert.equal(monthLabel(new Date("2026-10-02T12:00:00Z")), "October 2026");
 });

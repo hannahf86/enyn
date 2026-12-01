@@ -1,6 +1,7 @@
 import { getViewer } from "@/lib/session";
 import { Icon } from "@/components/icons";
 import { ThemeSwitch } from "@/components/theme-switch";
+import { signOut } from "@/app/auth/actions";
 
 /**
  * The bottom of the sidebar: who you are and which workspace this is.
@@ -26,6 +27,13 @@ export async function Identity() {
         <p className="text-small text-muted">
           {viewer ? viewer.workspaceName : "No workspace yet"}
         </p>
+        {viewer ? (
+          <form action={signOut}>
+            <button type="submit" className="mt-2 text-small text-muted hover:text-text">
+              Sign out
+            </button>
+          </form>
+        ) : null}
       </div>
     </>
   );

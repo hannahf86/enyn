@@ -2,31 +2,31 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 /**
- * Middleware, renamed Proxy in Next 16. It does two jobs.
+ * Middleware, renamed Proxy in Next 16. It does three things.
  *
- * 1. It refreshes the Supabase session. This is not optional: tokens are
- *    short-lived and a Server Component cannot write cookies, so without
- *    a refresh here people are signed out part-way through a visit.
+ * 1. Refreshes the Supabase session. Not optional: tokens are
+ *    short-lived and a Server Component cannot write cookies, so
+ *    without it people are signed out part-way through a visit.
  *
- * 2. In development only, it signs you in. Login is the last thing we are
- *    building, and waiting for it to exist before the dashboard can be
- *    looked at would mean building the dashboard blind. So with
- *    ENYN_DEV_EMAIL and ENYN_DEV_PASSWORD set, a request with no session
- *    gets a real one — a genuine Supabase session for a genuine user, so
- *    auth.uid() is populated and every policy in the schema is live. The
- *    shortcut is the login form, not the identity.
+ * 2. In development only, signs you in as ENYN_DEV_EMAIL when there is
+ *    no session, so the workspace can be opened without a login screen
+ *    in the way. A real session for a real user — the shortcut is the
+ *    form, not the identity. The branch cannot run in production.
  *
- * It is a hard no in production: NODE_ENV is checked, and the variables
- * are absent on Vercel anyway. Routing decisions stay out of here —
- * proxy runs on a token at the edge and cannot stop a direct fetch of an
- * API route, so it is convenience, never a boundary.
+ * 3. Sends signed-out visitors to /login.
+ *
+ * The gate is convenience, not a boundary. Proxy runs on a token at the
+ * edge and cannot stop a direct fetch of a route; what actually keeps
+ * one workspace out of another is row-level security.
  */
+const PUBLIC = ["/login", "/signup", "/forgot-password", "/auth"];
+
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  // No project configured yet. A fresh clone should start and show its
-  // shell rather than throwing on every request before anyone has had a
-  // chance to fill in .env.local.
+  // No project configured: a fresh clone shows its shell and its demo
+  // data rather than bouncing every request to a login page that
+  // cannot work yet.
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
@@ -35,8 +35,8 @@ export async function proxy(request: NextRequest) {
   }
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     {
       cookies: {
         getAll: () => request.cookies.getAll(),
@@ -51,7 +51,7 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const {
+  let {
     data: { user },
   } = await supabase.auth.getUser();
 
@@ -59,15 +59,26 @@ export async function proxy(request: NextRequest) {
     const email = process.env.ENYN_DEV_EMAIL;
     const password = process.env.ENYN_DEV_PASSWORD;
     if (email && password) {
-      await supabase.auth.signInWithPassword({ email, password });
+      const { data } = await supabase.auth.signInWithPassword({ email, password });
+      user = data.user;
     }
+  }
+
+  const { pathname } = request.nextUrl;
+  if (!user && !PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    // Where they were heading, so signing in does not dump them on the
+    // dashboard when they clicked a link to an invoice.
+    url.searchParams.set("next", pathname);
+    return NextResponse.redirect(url);
   }
 
   return response;
 }
 
 export const config = {
-  // Everything except static assets. The session has to be refreshed on
-  // page requests, not on images.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
 };

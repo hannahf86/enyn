@@ -1,6 +1,7 @@
 import type { Block } from "./calendar";
 import type { Client } from "./clients";
 import type { Finances } from "./finances";
+import type { Notebook } from "./notes";
 import type { Project } from "./projects";
 import type { TodayData } from "./today";
 
@@ -304,4 +305,66 @@ export function demoClients(): Client[] {
       ? { title: p.notes[0].title, at: p.notes[0].metAt as string, days: 1 }
       : null,
   }));
+}
+
+/** Three kinds of note, and one goal with hours behind it. */
+export function demoNotes(): Notebook {
+  const projects = demoProjects();
+  const forma = projects[0];
+
+  return {
+    notes: [
+      {
+        id: "dn1", kind: "personal", title: "Ideas to come back to",
+        body: "Try a case study that explains the why, not just the finished screens.\n"
+            + "Make time for a small creative experiment each Friday.\n"
+            + "Progress isn't always something you can measure.",
+        decisions: null, nextSteps: null, metAt: null, updatedAt: at(0, "08:40"),
+        project: null, client: null,
+      },
+      {
+        id: "dn2", kind: "personal", title: "Rates, next year",
+        body: "Day rate hasn't moved in eighteen months. Work out what the retainer "
+            + "actually costs me in hours before the January conversations.",
+        decisions: null, nextSteps: null, metAt: null, updatedAt: at(-6, "19:10"),
+        project: null, client: null,
+      },
+      {
+        id: "dn3", kind: "development", title: "Three.js: scenes and cameras",
+        body: "Scene, camera, renderer. The camera is the thing I keep getting wrong — "
+            + "position is world space, lookAt happens after.",
+        decisions: null, nextSteps: null, metAt: null, updatedAt: at(-3, "17:05"),
+        project: null, client: null,
+      },
+      {
+        id: "dn4", kind: "meeting", title: forma.notes[0].title,
+        body: null,
+        decisions: forma.notes[0].decisions,
+        nextSteps: forma.notes[0].nextSteps,
+        metAt: forma.notes[0].metAt, updatedAt: forma.notes[0].metAt as string,
+        project: { id: forma.id, name: forma.name },
+        client: { id: forma.client.id, name: forma.client.name },
+      },
+      {
+        id: "dn5", kind: "meeting", title: "Kick-off",
+        body: null,
+        decisions: "Native, not a web wrapper. Offline first.",
+        nextSteps: "Noah: send the API docs\nAlex: scope the sync work",
+        metAt: at(-54, "15:00"), updatedAt: at(-54, "15:00"),
+        project: { id: projects[1].id, name: projects[1].name },
+        client: { id: projects[1].client.id, name: projects[1].client.name },
+      },
+    ],
+    goals: [
+      {
+        id: "dg1",
+        title: "Build confidence in creative development",
+        detail: "Complete 10 hours of the Three.js course.",
+        targetHours: 10,
+        loggedMins: 360,
+        next: at(3, "16:00"),
+        achieved: false,
+      },
+    ],
+  };
 }

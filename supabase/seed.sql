@@ -28,6 +28,7 @@ declare
   s_disc    uuid; s_des uuid; s_build uuid; s_hand uuid;
   m_id      uuid;
   inv       uuid;
+  g_dev     uuid;
   monday    date := date_trunc('week', current_date)::date;
 begin
   select u.id into uid from auth.users u where lower(u.email) = lower(owner_email);
@@ -173,6 +174,14 @@ begin
   insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, paid_date)
   values (ws, c_luma, p_luma, 'HF-0003', 900, 'paid', current_date - 12, current_date + 2, current_date - 5);
 
+  -- A goal is a row because work with no client and no deadline never
+  -- happens unless an hour is booked against it. The blocks below point
+  -- at it, which is what makes the progress bar mean anything.
+  insert into goals (workspace_id, title, detail, target_hours, period_start)
+  values (ws, 'Build confidence in creative development',
+          'Complete 10 hours of the Three.js course.', 10, date_trunc('month', current_date)::date)
+  returning id into g_dev;
+
   -- --- The week: what is blocked out, and what was actually done ------
   insert into time_blocks (workspace_id, project_id, title, kind, starts_at, ends_at)
   values
@@ -184,12 +193,16 @@ begin
     (ws, null,    'Three.js course', 'development', (monday + 3) + time '16:00', (monday + 3) + time '17:00'),
     (ws, p_luma,  'Handover docs',   'client',      (monday + 4) + time '10:00', (monday + 4) + time '12:00');
 
-  insert into time_entries (workspace_id, project_id, minutes, note, entry_date)
+  update time_blocks set goal_id = g_dev
+  where workspace_id = ws and kind = 'development';
+
+  insert into time_entries (workspace_id, project_id, goal_id, minutes, note, entry_date)
   values
-    (ws, p_forma, 120, 'Homepage exploration', monday + 1),
-    (ws, p_forma, 180, 'Hero and nav',         monday + 2),
-    (ws, p_orbit, 210, 'Sync queue',           monday + 2),
-    (ws, p_luma,  120, 'Guidelines tidy-up',   monday + 1);
+    (ws, null, g_dev, 360, 'Three.js: scenes and cameras', monday - 3),
+    (ws, p_forma, null, 120, 'Homepage exploration', monday + 1),
+    (ws, p_forma, null, 180, 'Hero and nav',       monday + 2),
+    (ws, p_orbit, null, 210, 'Sync queue',         monday + 2),
+    (ws, p_luma,  null, 120, 'Guidelines tidy-up', monday + 1);
 
   -- --- The rest of the business ---------------------------------------
   insert into expenses (workspace_id, description, supplier, category, amount, spent_on, recurring)
@@ -198,9 +211,6 @@ begin
     (ws, 'Supabase Pro',       'Supabase','software', 20,  current_date - 4,  'monthly'),
     (ws, 'Accountant',         'Fenwick', 'services', 180, current_date - 9,  null);
 
-  insert into goals (workspace_id, title, detail, target_hours, period_start)
-  values (ws, 'Build confidence in creative development',
-          'Complete 10 hours of the Three.js course.', 10, date_trunc('month', current_date)::date);
 
   insert into notes (workspace_id, kind, title, body)
   values

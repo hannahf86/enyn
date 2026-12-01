@@ -87,7 +87,7 @@ async function ProjectList() {
                   {done} of {p.milestones.length} milestones
                 </span>
                 <span className="shrink-0 text-body text-muted">
-                  {hours(p.loggedMins)} logged
+                  {hours(p.time.totalLogged)} logged
                 </span>
               </div>
             </Link>

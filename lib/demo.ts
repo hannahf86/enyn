@@ -63,8 +63,20 @@ export function demoProjects(): Project[] {
           nextSteps: "Alex: share revised hero by Wednesday\nMia: send final product photography",
         },
       ],
-      plannedMins: 330,
-      loggedMins: 300,
+      time: {
+        weekPlanned: 330, weekLogged: 300, totalLogged: 1860, totalBillable: 1740,
+        blocks: [
+          { id: "fb1", title: "Deep work", kind: "client", from: at(0, "09:00"), to: at(0, "11:00") },
+          { id: "fb2", title: "Design check-in", kind: "call", from: at(0, "11:30"), to: at(0, "12:00") },
+          { id: "fb3", title: "Homepage design", kind: "client", from: at(2, "09:30"), to: at(2, "13:00") },
+        ],
+        entries: [
+          { id: "fe1", date: date(0), minutes: 120, note: "Homepage exploration", billable: true },
+          { id: "fe2", date: date(-1), minutes: 180, note: "Hero and nav", billable: true },
+          { id: "fe3", date: date(-4), minutes: 120, note: "Rework after feedback", billable: false },
+          { id: "fe4", date: date(-7), minutes: 240, note: "Wireframe revisions", billable: true },
+        ],
+      },
       money: { invoiced: 6000, paid: 3600, overdue: 2400 },
     },
     {
@@ -94,8 +106,17 @@ export function demoProjects(): Project[] {
       ],
       files: [],
       notes: [],
-      plannedMins: 240,
-      loggedMins: 210,
+      time: {
+        weekPlanned: 240, weekLogged: 210, totalLogged: 3120, totalBillable: 3120,
+        blocks: [
+          { id: "ob1", title: "Discovery call", kind: "call", from: at(0, "14:00"), to: at(0, "14:30") },
+          { id: "ob2", title: "Offline sync", kind: "client", from: at(1, "09:00"), to: at(1, "12:30") },
+        ],
+        entries: [
+          { id: "oe1", date: date(-1), minutes: 210, note: "Sync queue", billable: true },
+          { id: "oe2", date: date(-3), minutes: 300, note: "Auth flow", billable: true },
+        ],
+      },
       money: { invoiced: 0, paid: 0, overdue: 0 },
     },
     {
@@ -122,8 +143,15 @@ export function demoProjects(): Project[] {
       ],
       files: [],
       notes: [],
-      plannedMins: 120,
-      loggedMins: 120,
+      time: {
+        weekPlanned: 120, weekLogged: 120, totalLogged: 960, totalBillable: 900,
+        blocks: [
+          { id: "lb1", title: "Handover docs", kind: "client", from: at(3, "10:00"), to: at(3, "12:00") },
+        ],
+        entries: [
+          { id: "le1", date: date(-2), minutes: 120, note: "Guidelines tidy-up", billable: true },
+        ],
+      },
       money: { invoiced: 900, paid: 900, overdue: 0 },
     },
   ];
@@ -153,7 +181,7 @@ export function demoToday(now: Date): TodayData {
     ],
     projects: projects.map((p) => ({
       id: p.id, name: p.name, stage: p.stage ? p.stage[0].toUpperCase() + p.stage.slice(1) : null,
-      planned: p.plannedMins, logged: p.loggedMins,
+      planned: p.time.weekPlanned, logged: p.time.weekLogged,
     })),
     posts: [
       { id: "p1", title: "From wireframe to a thoughtful homepage", platform: "LinkedIn", when: at(1, "09:00"), status: "scheduled" },

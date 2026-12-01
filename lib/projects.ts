@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { db } from "./supabase/server";
 import { getViewer } from "./session";
 import { demoProjects } from "./demo";
+import { isoDate, weekRange } from "./dates";
 
 export type StageKey = "discovery" | "design" | "build" | "handover";
 
@@ -41,6 +42,33 @@ export type MeetingNote = {
   nextSteps: string | null;
 };
 
+export type TimeBlock = {
+  id: string;
+  title: string;
+  kind: string;
+  from: string;
+  to: string;
+};
+
+export type TimeEntry = {
+  id: string;
+  date: string;
+  minutes: number;
+  note: string | null;
+  billable: boolean;
+};
+
+export type ProjectTime = {
+  /** This week, which is the question the bar on the card answers. */
+  weekPlanned: number;
+  weekLogged: number;
+  /** Since the project started, which is the question invoicing asks. */
+  totalLogged: number;
+  totalBillable: number;
+  blocks: TimeBlock[];
+  entries: TimeEntry[];
+};
+
 export type Project = {
   id: string;
   name: string;
@@ -63,8 +91,7 @@ export type Project = {
   tasks: Task[];
   files: ProjectFile[];
   notes: MeetingNote[];
-  plannedMins: number;
-  loggedMins: number;
+  time: ProjectTime;
   money: { invoiced: number; paid: number; overdue: number };
 };
 
@@ -97,13 +124,15 @@ export async function loadProjects(): Promise<Project[]> {
       supabase.from("milestones").select("id, project_id, name, status, due_date, stages(key)").order("order_index"),
       supabase.from("tasks").select("id, project_id, title, status, due_date, blocked_at, blocked_on, milestones(name)").order("order_index"),
       supabase.from("invoices").select("project_id, amount, status, due_date"),
-      supabase.from("time_blocks").select("project_id, starts_at, ends_at"),
-      supabase.from("time_entries").select("project_id, minutes"),
+      supabase.from("time_blocks").select("id, project_id, title, kind, starts_at, ends_at").order("starts_at"),
+      supabase.from("time_entries").select("id, project_id, minutes, note, entry_date, billable").order("entry_date", { ascending: false }),
       supabase.from("project_files").select("id, project_id, name, description, link_url, file_type, file_size"),
       supabase.from("notes").select("id, project_id, title, met_at, decisions, next_steps").eq("kind", "meeting").order("met_at", { ascending: false }),
     ]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = isoDate(now);
+  const week = weekRange(now);
   const by = <T extends { project_id: string | null }>(rows: T[] | null, id: string) =>
     (rows ?? []).filter((r) => r.project_id === id);
 
@@ -148,9 +177,11 @@ export async function loadProjects(): Promise<Project[]> {
         id: n.id, title: n.title, metAt: n.met_at,
         decisions: n.decisions, nextSteps: n.next_steps,
       })),
-      plannedMins: by(blocks.data as any[], p.id).reduce(
-        (n: number, b: any) => n + (Date.parse(b.ends_at) - Date.parse(b.starts_at)) / 60000, 0),
-      loggedMins: by(entries.data as any[], p.id).reduce((n: number, e: any) => n + e.minutes, 0),
+      time: shapeTime(
+        by(blocks.data as any[], p.id) as any[],
+        by(entries.data as any[], p.id) as any[],
+        week,
+      ),
       money: {
         invoiced: inv.filter((i: any) => i.status !== "draft").reduce((n: number, i: any) => n + Number(i.amount), 0),
         paid: inv.filter((i: any) => i.status === "paid").reduce((n: number, i: any) => n + Number(i.amount), 0),
@@ -161,6 +192,34 @@ export async function loadProjects(): Promise<Project[]> {
   });
   /* eslint-enable @typescript-eslint/no-explicit-any */
 }
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function shapeTime(
+  blocks: any[], entries: any[], week: { from: Date; to: Date },
+): ProjectTime {
+  const mins = (b: any) => (Date.parse(b.ends_at) - Date.parse(b.starts_at)) / 60000;
+  const thisWeek = blocks.filter(
+    (b) => b.starts_at >= week.from.toISOString() && b.starts_at < week.to.toISOString(),
+  );
+  const weekEntries = entries.filter(
+    (e) => e.entry_date >= isoDate(week.from) && e.entry_date < isoDate(week.to),
+  );
+
+  return {
+    weekPlanned: thisWeek.reduce((n, b) => n + mins(b), 0),
+    weekLogged: weekEntries.reduce((n, e) => n + e.minutes, 0),
+    totalLogged: entries.reduce((n, e) => n + e.minutes, 0),
+    totalBillable: entries.filter((e) => e.billable).reduce((n, e) => n + e.minutes, 0),
+    blocks: thisWeek.map((b) => ({
+      id: b.id, title: b.title, kind: b.kind, from: b.starts_at, to: b.ends_at,
+    })),
+    entries: entries.slice(0, 12).map((e) => ({
+      id: e.id, date: e.entry_date, minutes: e.minutes,
+      note: e.note, billable: e.billable,
+    })),
+  };
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 export async function loadProject(id: string): Promise<Project | null> {
   const all = await loadProjects();

@@ -5,11 +5,12 @@ import { Card, PageHeader } from "@/components/ui";
 import { StageTrack } from "@/components/stage-track";
 import { loadProject } from "@/lib/projects";
 import { money, hours } from "@/lib/format";
-import { dayLabel, daysSince } from "@/lib/dates";
+import { clockTime, dayLabel, daysSince } from "@/lib/dates";
 
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "tasks", label: "Tasks" },
+  { key: "time", label: "Time & schedule" },
   { key: "files", label: "Files & links" },
 ] as const;
 
@@ -138,6 +139,78 @@ async function Detail({
             </Card>
           ) : null}
 
+          {active === "time" ? (
+            <>
+              <Card title="This week">
+                <p className="text-heading font-semibold">
+                  {hours(project.time.weekLogged)} done of {hours(project.time.weekPlanned)} blocked out
+                </p>
+                <span className="mt-4 block h-1.5 overflow-hidden rounded-full bg-subtle">
+                  <span
+                    className="block h-full rounded-full bg-link"
+                    style={{ width: `${project.time.weekPlanned
+                      ? Math.min(100, (project.time.weekLogged / project.time.weekPlanned) * 100) : 0}%` }}
+                  />
+                </span>
+                {project.time.blocks.length === 0 ? (
+                  <p className="mt-5 text-body text-muted">Nothing blocked out this week.</p>
+                ) : (
+                  <ul className="mt-5 space-y-3">
+                    {project.time.blocks.map((b) => (
+                      <li key={b.id} className="flex items-baseline gap-4 text-body">
+                        <span className="w-32 shrink-0 text-muted">
+                          {dayLabel(new Date(b.from), now)}
+                        </span>
+                        <span className="w-28 shrink-0 text-muted">
+                          {clockTime(new Date(b.from))}–{clockTime(new Date(b.to))}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{b.title}</span>
+                        <span className="shrink-0 rounded-md bg-subtle px-2.5 py-1 text-small text-muted">
+                          {b.kind}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card title="Logged">
+                {project.time.entries.length === 0 ? (
+                  <p className="py-6 text-center text-body text-muted">
+                    Nothing logged against this project yet.
+                  </p>
+                ) : (
+                  <ul>
+                    {project.time.entries.map((e) => (
+                      <li key={e.id} className="flex items-center gap-4 border-b border-border py-3 last:border-0">
+                        <span className="w-32 shrink-0 text-body text-muted">
+                          {dayLabel(new Date(`${e.date}T12:00:00Z`), now)}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-body">{e.note ?? "—"}</span>
+                        {/* Time you absorbed is still time you spent.
+                            Recording it as zero would lose where the week
+                            actually went. */}
+                        {!e.billable ? (
+                          <span className="shrink-0 text-small text-muted">not charged</span>
+                        ) : null}
+                        <span className="shrink-0 text-body">{hours(e.minutes)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-5 flex justify-between border-t border-border pt-4 text-body">
+                  <span className="text-muted">All time</span>
+                  <span>
+                    {hours(project.time.totalLogged)} logged
+                    {project.time.totalBillable !== project.time.totalLogged
+                      ? `, ${hours(project.time.totalBillable)} chargeable`
+                      : ""}
+                  </span>
+                </p>
+              </Card>
+            </>
+          ) : null}
+
           {active === "files" ? (
             <Card title="Files & links">
               {project.files.length === 0 ? (
@@ -182,21 +255,6 @@ async function Detail({
                 {project.client.hours ? ` · ${project.client.hours}` : ""}
               </p>
             ) : null}
-          </Card>
-
-          <Card title="Time on this project">
-            <p className="text-heading font-semibold">
-              {hours(project.loggedMins)} of {hours(project.plannedMins)} planned
-            </p>
-            <span className="mt-4 block h-1.5 overflow-hidden rounded-full bg-subtle">
-              <span
-                className="block h-full rounded-full bg-link"
-                style={{
-                  width: `${project.plannedMins ? Math.min(100, (project.loggedMins / project.plannedMins) * 100) : 0}%`,
-                }}
-              />
-            </span>
-            <p className="mt-3 text-body text-muted">This week.</p>
           </Card>
 
           <Card title="Money">

@@ -1,3 +1,4 @@
+import type { Block } from "./calendar";
 import type { Project } from "./projects";
 import type { TodayData } from "./today";
 
@@ -190,4 +191,35 @@ export function demoToday(now: Date): TodayData {
     ],
     money: { income: 4500, outgoings: 215, currency: "GBP" },
   };
+}
+
+/**
+ * A week's worth of blocks, so the calendar has a shape to show.
+ *
+ * Built relative to the Monday of whatever week is being asked for, so
+ * paging backwards and forwards shows a plausible week rather than one
+ * empty screen and one full one.
+ */
+export function demoBlocks(from: Date, to: Date): Block[] {
+  const monday = new Date(from);
+  const on = (dayOffset: number, hhmm: string) => {
+    const d = new Date(monday.getTime() + dayOffset * day);
+    const [h, m] = hhmm.split(":").map(Number);
+    d.setUTCHours(h, m, 0, 0);
+    return d.toISOString();
+  };
+
+  const week: Block[] = [
+    { id: "cb1", title: "Deep work", kind: "client", project: "Forma website", from: on(0, "09:00"), to: on(0, "11:00") },
+    { id: "cb2", title: "Design check-in", kind: "call", project: "Forma website", from: on(0, "11:30"), to: on(0, "12:00") },
+    { id: "cb3", title: "Admin and invoices", kind: "admin", project: null, from: on(0, "16:00"), to: on(0, "17:00") },
+    { id: "cb4", title: "Offline sync", kind: "client", project: "Orbit app", from: on(1, "09:00"), to: on(1, "12:30") },
+    { id: "cb5", title: "Discovery call", kind: "call", project: "Orbit app", from: on(1, "11:00"), to: on(1, "11:45") },
+    { id: "cb6", title: "Homepage design", kind: "client", project: "Forma website", from: on(2, "09:30"), to: on(2, "13:00") },
+    { id: "cb7", title: "Three.js course", kind: "development", project: null, from: on(2, "16:00"), to: on(2, "17:00") },
+    { id: "cb8", title: "Handover docs", kind: "client", project: "Luma identity", from: on(3, "10:00"), to: on(3, "12:00") },
+    { id: "cb9", title: "Three.js course", kind: "development", project: null, from: on(4, "09:00"), to: on(4, "10:30") },
+  ];
+
+  return week.filter((b) => b.from >= from.toISOString() && b.from < to.toISOString());
 }

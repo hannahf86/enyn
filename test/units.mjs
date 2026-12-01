@@ -86,3 +86,112 @@ test("waiting is counted in whole days, from midnight", () => {
   assert.equal(daysSince(new Date("2026-11-22T17:00:00Z"), now), 9);
   assert.equal(daysSince(new Date("2026-12-01T01:00:00Z"), now), 0);
 });
+
+// --- The calendar grid -----------------------------------------------
+import {
+  layoutDay, weekDays, monthDays, blocksOn, DAY_FROM, DAY_TO,
+} from "../lib/calendar.ts";
+
+const dayOf = (iso) => startOfDay(new Date(iso));
+const block = (id, from, to) => ({ id, title: id, kind: "client", project: null, from, to });
+
+test("a block sits where its time says", () => {
+  const day = dayOf("2026-12-01T12:00:00Z"); // winter: London is UTC
+  const [b] = layoutDay([block("a", "2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z")], day);
+  // 09:00 is one hour into a window starting at 08:00, of twelve hours.
+  assert.equal(Math.round(b.top), Math.round((60 / (DAY_TO - DAY_FROM)) * 100));
+  assert.equal(Math.round(b.height), Math.round((120 / (DAY_TO - DAY_FROM)) * 100));
+  assert.equal(b.columns, 1);
+});
+
+test("a summer block sits where LONDON says, not UTC", () => {
+  // 09:00 London in July is 08:00 UTC. If the grid used UTC this block
+  // would be drawn an hour early — the bug that makes a calendar useless.
+  const day = dayOf("2026-07-15T12:00:00Z");
+  const [b] = layoutDay([block("a", "2026-07-15T08:00:00Z", "2026-07-15T09:00:00Z")], day);
+  assert.equal(b.fromLabel, "09:00");
+  assert.equal(Math.round(b.top), Math.round((60 / (DAY_TO - DAY_FROM)) * 100));
+});
+
+test("overlapping blocks share the width", () => {
+  const day = dayOf("2026-12-01T12:00:00Z");
+  const placed = layoutDay([
+    block("a", "2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"),
+    block("b", "2026-12-01T10:00:00Z", "2026-12-01T12:00:00Z"),
+  ], day);
+  assert.equal(placed.length, 2);
+  assert.deepEqual(placed.map((p) => p.columns), [2, 2]);
+  assert.deepEqual(placed.map((p) => p.column), [0, 1]);
+});
+
+test("blocks that do not overlap each take the full width", () => {
+  const day = dayOf("2026-12-01T12:00:00Z");
+  const placed = layoutDay([
+    block("a", "2026-12-01T09:00:00Z", "2026-12-01T10:00:00Z"),
+    block("b", "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"),
+  ], day);
+  assert.deepEqual(placed.map((p) => p.columns), [1, 1]);
+});
+
+test("a third block reuses a free column rather than making a new one", () => {
+  const day = dayOf("2026-12-01T12:00:00Z");
+  const placed = layoutDay([
+    block("a", "2026-12-01T09:00:00Z", "2026-12-01T12:00:00Z"),
+    block("b", "2026-12-01T09:30:00Z", "2026-12-01T10:00:00Z"),
+    block("c", "2026-12-01T10:30:00Z", "2026-12-01T11:00:00Z"),
+  ], day);
+  assert.deepEqual(placed.map((p) => p.columns), [2, 2, 2]);
+  assert.deepEqual(placed.map((p) => p.column), [0, 1, 1]);
+});
+
+test("a block running past the window is clipped, not dropped", () => {
+  const day = dayOf("2026-12-01T12:00:00Z");
+  const [b] = layoutDay([block("a", "2026-12-01T06:00:00Z", "2026-12-01T22:00:00Z")], day);
+  assert.equal(b.top, 0);
+  assert.equal(Math.round(b.height), 100);
+  assert.equal(b.clippedStart, true);
+  assert.equal(b.clippedEnd, true);
+  assert.equal(b.fromLabel, "06:00", "the label still tells the truth");
+});
+
+test("a block entirely outside the window is not drawn", () => {
+  const day = dayOf("2026-12-01T12:00:00Z");
+  assert.equal(layoutDay([block("a", "2026-12-01T05:00:00Z", "2026-12-01T06:00:00Z")], day).length, 0);
+});
+
+test("a week is seven days, Monday first", () => {
+  const days = weekDays(new Date("2026-12-03T09:00:00Z")); // a Thursday
+  assert.equal(days.length, 7);
+  assert.equal(isoDate(days[0]), "2026-11-30");
+  assert.equal(isoDate(days[6]), "2026-12-06");
+});
+
+test("a month grid is always six rows, starting on a Monday", () => {
+  const days = monthDays(new Date("2026-12-10T09:00:00Z"));
+  assert.equal(days.length, 42);
+  assert.equal(isoDate(days[0]), "2026-11-30");
+});
+
+test("the week containing a clock change still has seven days", () => {
+  const days = weekDays(new Date("2026-10-25T12:00:00Z"));
+  assert.equal(days.length, 7);
+  assert.equal(isoDate(days[0]), "2026-10-19");
+  assert.equal(isoDate(days[6]), "2026-10-25");
+});
+
+test("blocks are matched to a day by London's date, not UTC's", () => {
+  // 23:30 London on 15 July is 22:30 UTC — same day either way. But
+  // 00:30 London on 16 July is 23:30 UTC on the 15th, and belongs to
+  // the 16th.
+  const bs = [block("late", "2026-07-15T23:30:00Z", "2026-07-16T00:30:00Z")];
+  assert.equal(blocksOn(bs, dayOf("2026-07-16T12:00:00Z")).length, 1);
+  assert.equal(blocksOn(bs, dayOf("2026-07-15T12:00:00Z")).length, 0);
+});
+
+test("a short block says how short it is, so it can be drawn as one line", () => {
+  const day = dayOf("2026-12-01T12:00:00Z");
+  const [half] = layoutDay([block("a", "2026-12-01T11:30:00Z", "2026-12-01T12:00:00Z")], day);
+  assert.equal(half.minutes, 30);
+  const [clipped] = layoutDay([block("b", "2026-12-01T06:00:00Z", "2026-12-01T09:00:00Z")], day);
+  assert.equal(clipped.minutes, 60, "only the visible part counts");
+});

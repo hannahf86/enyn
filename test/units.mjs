@@ -206,3 +206,40 @@ test("a day is a day and two are days", () => {
 test("a client since reads as a month, not a weekday", () => {
   assert.equal(monthLabel(new Date("2026-10-02T12:00:00Z")), "October 2026");
 });
+
+// --- Reading a form, on the server -----------------------------------
+import { text, optional, percent, hexColour, currency } from "../lib/forms.ts";
+
+test("text is trimmed and bounded", () => {
+  assert.equal(text("  hello  "), "hello");
+  assert.equal(text("x".repeat(500)).length, 200);
+  assert.equal(text(null), "");
+  assert.equal(text(42), "", "a file upload where a string was expected is not a value");
+});
+
+test("empty means null, not empty string", () => {
+  assert.equal(optional("   "), null);
+  assert.equal(optional("York"), "York");
+});
+
+test("a percentage cannot be negative, over 100, or a word", () => {
+  assert.equal(percent("25"), 25);
+  assert.equal(percent("-5"), 0);
+  assert.equal(percent("250"), 100);
+  assert.equal(percent("nineteen"), 25);
+  assert.equal(percent("19.456"), 19.46);
+});
+
+test("a brand colour is six hex digits or it is the default", () => {
+  assert.equal(hexColour("#ee4ead"), "#EE4EAD");
+  assert.equal(hexColour("red"), "#5850E8");
+  assert.equal(hexColour("#fff"), "#5850E8");
+  // It lands in an inline style on a printed invoice.
+  assert.equal(hexColour("#fff; background:url(x)"), "#5850E8");
+});
+
+test("a currency is three letters", () => {
+  assert.equal(currency("gbp"), "GBP");
+  assert.equal(currency("pounds"), "GBP");
+  assert.equal(currency(""), "GBP");
+});

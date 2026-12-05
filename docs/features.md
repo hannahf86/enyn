@@ -8,6 +8,12 @@ Enyn is the same shape as Lindon — a vertical SaaS for a solo professional,
 with a client-facing half — pointed at web and app work instead of music
 teaching.
 
+In one sentence: **Enyn runs the business side of a one-person studio —
+the work, the money and the client relationship — and plans the
+marketing.** Project management is one of four things it does rather
+than the frame around the others, and the money half is the one a
+general-purpose board cannot do. That is the part people pay for.
+
 ## Who it's for
 
 A freelance designer or developer working alone. They have three to eight
@@ -15,28 +21,43 @@ live clients, bill in project fees or retainers, lose money to unchased
 invoices and lose days to work that was waiting on a client reply nobody
 noticed had gone quiet.
 
-## In v1
+## Where it is now
 
-The freelancer's own workspace. Everything below renders real data from a
-real database, scoped to a workspace, with no login screen in the way.
+Everything in *The screens* below is built and runs against a real
+Supabase database: nine screens, both themes, sign-in, and a workspace
+provisioned for every new account. Three paths write — the dashboard
+card order, the settings forms and an inbox reply. Everything else
+reads.
 
-## Not in v1, and why
+`lib/demo.ts` still stands in when no database is configured, so a
+fresh clone shows three invented clients rather than an empty shell.
+It goes when there is no longer a reason to run without a database.
 
-- **Login, signup, Stripe.** Deliberately last. The dashboard is the thing
-  worth testing, and authentication is the thing most likely to make
-  testing it annoying. Identity is still in the schema from the first day
-  (see *Tenancy* below) so adding the login screen changes where the user
-  id comes from and nothing else.
-- **The client portal.** It needs client logins, which are last. The schema
-  carries clients as first-class rows from the start, so the portal is an
-  addition rather than a rewrite.
-- **Seats and collaborators.** Cut. The sidebar says solo workspace and
-  means it. Clients are unlimited for now; limits arrive with pricing.
-- **Social publishing.** Enyn plans posts. It does not post them. Follower
-  counts, impressions and engagement are out entirely — the numbers worth
-  having are behind APIs that are either partner-gated (LinkedIn) or need a
-  business account and a Facebook page (Instagram), and a stat panel that
-  works for one network out of three is worse than no stat panel.
+## Not built, in the order it matters
+
+1. **The client portal.** The half that makes the rest worth having.
+   Messaging, files and approvals are currently a filing cabinet only
+   the freelancer opens. The schema carries clients, memberships and
+   per-side read state from the first migration, so this is an
+   addition rather than a rewrite — but no screens exist.
+2. **Real file storage.** See *Documents and files*. Today the app
+   records that a file exists; it cannot hold one.
+3. **Email that arrives.** Supabase's built-in SMTP is rate-limited to
+   a few messages an hour, which is how a client invite silently went
+   missing on the portal this replaces. Resend, before anyone else
+   signs up.
+4. **Stripe, plans and limits.** Clients are unlimited until there is
+   pricing to limit them with.
+
+## Cut deliberately
+
+- **Seats and collaborators.** The sidebar says solo workspace and
+  means it. Multi-user doubles the difficulty of every table.
+- **Social publishing and analytics.** Enyn plans posts; it does not
+  post them. Follower counts and impressions are behind APIs that are
+  partner-gated (LinkedIn) or need a business account and a Facebook
+  page (Instagram), and a stat panel right for one network in three is
+  worse than none.
 
 ## The screens
 
@@ -56,8 +77,9 @@ The answer to "what do I do now".
   the UI, stored as rows so they can be renamed without a migration.
 - Milestones sit inside a stage. Tasks sit inside a milestone. Both are
   yours to name — the stages are the only fixed thing.
-- Tabs: overview, tasks, time & schedule, files & links, messages.
-- Files both ways, with a note on each saying what it is.
+- Tabs: overview, tasks, time & schedule, files & links.
+- Files and links, with a note on each saying what it is — see
+  *Documents and files* for what that does and does not mean yet.
 - Meeting notes with a decisions log and next steps.
 - The client's contact details, their timezone, their working hours.
 
@@ -68,8 +90,51 @@ The answer to "what do I do now".
 - Times are London, named explicitly, never the machine's zone.
 - Feed out as ICS so it appears in whatever calendar they already use.
 
+### Documents and files
+
+The thinnest part of the product, and the one most often assumed to be
+finished. What exists today:
+
+- A `project_files` row records a name, a description, who it came
+  from, and either a storage path **or** a link. A CHECK constraint
+  insists on one of the two, so there is no such thing as a file row
+  pointing at nothing.
+- The Files tab lists them. A Figma or Drive link is genuinely useful
+  already: most of what gets shared on this kind of work lives
+  somewhere else anyway.
+
+What does not exist: there is no Supabase Storage bucket, no upload,
+and "Download ↓" is text rather than a link. The app can record that a
+file exists; it cannot hold one.
+
+Making it real means, in this order:
+
+1. A private bucket with paths shaped `{workspaceId}/{projectId}/{file}`,
+   and bucket policies matching on those segments — the tenancy lives
+   in the path, so paths are built by one helper and never by hand.
+2. Upload from the project page, writing the `project_files` row in the
+   same action, so a file cannot land in the bucket without being
+   recorded. The portal this replaces had exactly that bug: uploads
+   succeeded, the row failed, and the file vanished from the app while
+   still costing storage.
+3. Signed URLs for download, short-lived, generated per request.
+4. Client upload, with the portal — insert only. A file that has been
+   sent stays sent; there is no edit and no delete from that side.
+
+One exception to the private bucket: a logo goes on invoices and into
+emails, read by people who are not signed in, and a signed URL in an
+email is a broken image with a stopwatch on it. Logos go in a public
+bucket, writes still scoped by the first path segment. Nothing else is
+public.
+
 ### Inbox
-- Messages with clients, threaded per project.
+- Threads with a client, usually about one of their projects.
+- Messages record **which side** spoke rather than which user id, so a
+  client whose account is revoked later does not take their half of
+  the conversation with them.
+- Read state is per side: "unread" means something different to each of
+  them, and one column would have to lie to one of them.
+- Replies are written as the owner by the server, never from the form.
 
 ### Clients
 - Contact details, their projects, their invoices, their files.
@@ -142,4 +207,11 @@ as well as mouse.
 ## Still open
 
 - Whether retainers invoice automatically or just remind.
-- What a client sees first when the portal arrives.
+- What a client sees first when the portal arrives, and whether the
+  workspace's theme should beat their device's preference there. It
+  does not today: their choice wins, then their system, then dark.
+- Whether a meeting note's "next steps" should be real tasks rather
+  than lines of text. They would then appear in *work due this week*,
+  which is where they belong, at the cost of coupling two tables.
+- Where documents that belong to no project live — a contract with a
+  client, an insurance certificate. Today there is nowhere to put one.

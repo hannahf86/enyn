@@ -129,7 +129,7 @@ export async function loadProjects(): Promise<Project[]> {
       supabase.from("invoices").select("project_id, amount, status, due_date"),
       supabase.from("time_blocks").select("id, project_id, title, kind, starts_at, ends_at").order("starts_at"),
       supabase.from("time_entries").select("id, project_id, minutes, note, entry_date, billable").order("entry_date", { ascending: false }),
-      supabase.from("project_files").select("id, project_id, name, description, link_url, file_type, file_size"),
+      supabase.from("files").select("id, project_id, name, description, link_url, file_type, file_size"),
       supabase.from("notes").select("id, project_id, title, met_at, decisions, next_steps").eq("kind", "meeting").order("met_at", { ascending: false }),
     ]);
 

@@ -127,7 +127,7 @@ select test_refused(
   'a block that ends before it starts is refused');
 
 select test_refused(
-  format('insert into project_files (workspace_id, project_id, name)
+  format('insert into files (workspace_id, project_id, name)
           select %L, p.id, ''x'' from projects p limit 1',
          (select id from workspaces where slug = 'ada')),
   'a file with neither a path nor a link is refused');
@@ -221,3 +221,36 @@ select test_eq((select name from workspaces where slug = 'jean-bartik'),
                'Bartik Studio', 'a name you typed beats one guessed from your email');
 select test_eq((select count(*)::int from workspaces where slug like 'jean-bartik%'),
                2, 'and it did not make a third workspace');
+
+-- --- The studio's own shelf ------------------------------------------
+-- A file with no project is the studio's: a contract, an insurance
+-- certificate. It must be writable, and it must be invisible to a
+-- client — not because a route remembers, but because "one of your
+-- projects" can never match a project that is not there.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', false);
+
+insert into files (name, description, storage_path, expires_on)
+values ('Professional indemnity 2027.pdf', 'Renews in June',
+        'studio/pi-2027.pdf', current_date + 180);
+
+select test_eq((select count(*)::int from files where project_id is null),
+               1, 'a file can belong to the studio and no project');
+
+-- Needs a milestone to point at, and the delete test above took Ada's
+-- only project with it. An insert that matches no rows raises nothing,
+-- which would pass this test for entirely the wrong reason.
+insert into clients (name) values ('Shelf Test');
+insert into projects (client_id, name)
+  select c.id, 'Shelf project' from clients c where c.name = 'Shelf Test';
+insert into milestones (project_id, stage_id, name)
+  select p.id, s.id, 'Shelf milestone'
+  from projects p, stages s where p.name = 'Shelf project' and s.key = 'design';
+
+select test_refused(
+  format('insert into files (name, storage_path, milestone_id) values (''x'', ''y'', %L)',
+         (select id from milestones where name = 'Shelf milestone')),
+  'a file filed under a milestone but no project is refused');
+
+select test_eq((select count(*)::int from files where expires_on is not null),
+               1, 'and it can say when it stops being true');

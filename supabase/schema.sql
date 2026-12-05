@@ -318,34 +318,62 @@ create index if not exists tasks_project_idx on tasks (project_id, order_index);
 -- the difference between a file you can use and a file you have to ask
 -- about, and it is editable after the fact — the portal this replaces
 -- shipped it read-only and that was wrong.
-create table if not exists project_files (
+-- Files, both kinds, in one table.
+--
+-- A wireframe PDF attached to a project and a signed contract that
+-- belongs to the studio are the same object: a name, a note, and
+-- somewhere it lives. Two tables would mean two upload paths, two sets
+-- of policies and a union query the first time anybody asks for
+-- everything belonging to one client.
+--
+-- A null project_id means it is the studio's own — a contract, an
+-- insurance certificate, your terms. That also makes it private by
+-- construction rather than by remembering: the client read policy
+-- matches on "project_id is one of yours", and null is never one of
+-- yours.
+create table if not exists files (
   id           uuid primary key default gen_random_uuid(),
   workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
-  project_id   uuid not null,
+  project_id   uuid,
   milestone_id uuid,
   name         text not null,
   description  text,
-  -- {workspaceId}/{projectId}/{file}. The bucket policies match on those
-  -- segments, so the path carries the tenancy — never build one by hand.
+  -- {workspaceId}/{projectId}/{file}, or {workspaceId}/studio/{file}
+  -- for the studio's own. The bucket policies match on the first
+  -- segment, so the path carries the tenancy — never build one by
+  -- hand, use storagePath() in lib/storage.ts.
   storage_path text,
-  -- Or it is not a file at all: the design shows a Figma workspace sitting
-  -- in the same list as a PDF, which is right, because to the person
-  -- reading it they are both "the thing we are working from".
+  -- Or it is not a file at all: a Figma workspace sits in the same
+  -- list as a PDF, which is right, because to the person reading it
+  -- they are both "the thing we are working from".
   link_url     text,
   file_type    text,
   file_size    bigint,
+  -- When it stops being true. An insurance certificate, a domain, a
+  -- DBS check. The one thing a filing cabinet should do for you is
+  -- tell you before something lapses.
+  expires_on   date,
   uploaded_by  text not null default 'owner' check (uploaded_by in ('owner', 'client')),
   created_at   timestamptz not null default now(),
+  updated_at   timestamptz not null default now(),
 
   unique (workspace_id, id),
   constraint file_has_a_body check (storage_path is not null or link_url is not null),
+  -- A milestone implies a project. A file filed under a milestone of
+  -- a project it does not belong to is not a thing.
+  constraint milestone_implies_project check (milestone_id is null or project_id is not null),
   constraint files_project_fk
     foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   constraint files_milestone_fk
     foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null (milestone_id)
 );
 
-create index if not exists files_project_idx on project_files (project_id, created_at desc);
+create index if not exists files_project_idx on files (project_id, created_at desc);
+-- The studio's own shelf, which is the one with no project on it.
+create index if not exists files_studio_idx
+  on files (workspace_id, created_at desc) where project_id is null;
+create index if not exists files_expiring_idx
+  on files (workspace_id, expires_on) where expires_on is not null;
 
 -- ============================================================
 -- 4. TIME
@@ -818,7 +846,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'clients', 'stages', 'projects', 'milestones', 'tasks', 'project_files',
+    'clients', 'stages', 'projects', 'milestones', 'tasks', 'files',
     'time_blocks', 'time_entries', 'notes', 'goals',
     'social_accounts', 'social_posts', 'conversations', 'messages',
     'workspace_settings', 'quotes', 'invoices', 'invoice_line_items', 'expenses'

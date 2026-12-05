@@ -115,10 +115,10 @@ begin
        now() - interval '9 days', 'client', 3),
     (ws, p_forma, null, 'Send revised quote for phase 2', 'not_started', 'admin', current_date + 3, null, null, 4);
 
-  insert into project_files (workspace_id, project_id, name, description, storage_path, file_type, file_size, uploaded_by)
+  insert into files (workspace_id, project_id, name, description, storage_path, file_type, file_size, uploaded_by)
   values (ws, p_forma, 'Forma_wireframes_v03.pdf', 'Third pass, with the simplified nav.',
           ws || '/' || p_forma || '/forma-wireframes-v03.pdf', 'application/pdf', 2516582, 'owner');
-  insert into project_files (workspace_id, project_id, name, description, link_url, uploaded_by)
+  insert into files (workspace_id, project_id, name, description, link_url, uploaded_by)
   values (ws, p_forma, 'Forma · Design workspace', 'Shared with 2 collaborators',
           'https://www.figma.com/design/example/Forma', 'owner');
 

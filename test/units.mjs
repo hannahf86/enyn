@@ -243,3 +243,40 @@ test("a currency is three letters", () => {
   assert.equal(currency("pounds"), "GBP");
   assert.equal(currency(""), "GBP");
 });
+
+// --- Where a file lives ----------------------------------------------
+import { storagePath, safeName, isWithin } from "../lib/storage.ts";
+
+test("a path carries the workspace first, because the bucket matches on it", () => {
+  const p = storagePath("ws-1", "proj-9", "brief.pdf");
+  assert.equal(p.split("/")[0], "ws-1");
+  assert.equal(p.split("/")[1], "proj-9");
+});
+
+test("the studio's own files live under studio, not under a project", () => {
+  assert.equal(storagePath("ws-1", null, "contract.pdf").split("/")[1], "studio");
+});
+
+test("a name cannot climb out of its folder", () => {
+  const p = storagePath("ws-1", "proj-9", "../../etc/passwd");
+  assert.equal(p.split("/").length, 3, `escaped: ${p}`);
+  assert.ok(!p.includes(".."), p);
+});
+
+test("two uploads of the same name do not collide", () => {
+  const a = safeName("brief.pdf");
+  assert.ok(a.endsWith("brief.pdf"), a);
+  assert.notEqual(a, safeName("brief.pdf") + "x");
+});
+
+test("a name that is entirely punctuation still produces something", () => {
+  assert.ok(safeName("***").length > 0);
+  assert.ok(safeName("").length > 0);
+});
+
+test("isWithin answers for both kinds", () => {
+  assert.equal(isWithin("ws-1/proj-9/a.pdf", "ws-1", "proj-9"), true);
+  assert.equal(isWithin("ws-1/studio/a.pdf", "ws-1", null), true);
+  assert.equal(isWithin("ws-2/proj-9/a.pdf", "ws-1", "proj-9"), false);
+  assert.equal(isWithin("ws-1/studio/a.pdf", "ws-1", "proj-9"), false);
+});

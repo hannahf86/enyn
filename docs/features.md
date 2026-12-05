@@ -103,23 +103,41 @@ finished. What exists today:
   already: most of what gets shared on this kind of work lives
   somewhere else anyway.
 
-What does not exist: there is no Supabase Storage bucket, no upload,
-and "Download ↓" is text rather than a link. The app can record that a
-file exists; it cannot hold one.
+**Two homes, one table.** A file either belongs to a project or
+belongs to the studio — a signed contract, an insurance certificate,
+your terms. Both are a name, a note and somewhere it lives, so both
+are rows in `files` with `project_id` null for the studio's own. Two
+tables would have meant two upload paths, two sets of policies, and a
+union the first time anyone asked for everything belonging to a
+client.
 
-Making it real means, in this order:
+That also makes the studio's shelf private by construction rather than
+by remembering: the client read policy matches on "project_id is one
+of yours", and null is never one of yours.
 
-1. A private bucket with paths shaped `{workspaceId}/{projectId}/{file}`,
-   and bucket policies matching on those segments — the tenancy lives
-   in the path, so paths are built by one helper and never by hand.
-2. Upload from the project page, writing the `project_files` row in the
-   same action, so a file cannot land in the bucket without being
-   recorded. The portal this replaces had exactly that bug: uploads
-   succeeded, the row failed, and the file vanished from the app while
-   still costing storage.
-3. Signed URLs for download, short-lived, generated per request.
-4. Client upload, with the portal — insert only. A file that has been
-   sent stays sent; there is no edit and no delete from that side.
+A file can say when it **stops being true** — `expires_on`. An
+insurance certificate, a domain, a DBS check. Telling you before
+something lapses is the one thing a filing cabinet should do for you.
+
+What does not exist yet: the upload itself. `supabase/storage.sql`
+defines the buckets and their policies, and `lib/storage.ts` builds the
+paths, but nothing in the app puts a file in a bucket and "Download ↓"
+is still text rather than a link.
+
+What is left, in this order:
+
+1. Run `supabase/storage.sql` — two buckets, `files` private and
+   `logos` public, with policies matching on the first path segment.
+2. Upload from the project page and from the studio shelf, writing the
+   `files` row **in the same action**, so a file cannot land in the
+   bucket without being recorded. The portal this replaces had exactly
+   that bug: the upload succeeded, the row failed, and the file
+   vanished from the app while still costing storage.
+3. Signed URLs for download, short-lived, per request.
+4. A Documents screen for the studio shelf, with what is expiring on
+   it, and the same list surfaced on Today when something is close.
+5. Client upload, with the portal — insert only. A file that has been
+   sent stays sent.
 
 One exception to the private bucket: a logo goes on invoices and into
 emails, read by people who are not signed in, and a signed URL in an

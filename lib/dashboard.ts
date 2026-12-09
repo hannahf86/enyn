@@ -1,0 +1,187 @@
+import "server-only";
+import { connection } from "next/server";
+import { db } from "./supabase/server";
+import { getViewer, type Viewer } from "./session";
+import { demoDashboard } from "./demo";
+import { addDays, isoDate, weekRange } from "./dates";
+
+export type DayTask = { id: string; title: string; project: string | null };
+
+export type Day = {
+  date: string;
+  /** What this day is mostly about. One word, from the work on it. */
+  focus: string | null;
+  plannedMins: number;
+  tasks: DayTask[];
+};
+
+export type ProjectLine = {
+  id: string;
+  client: string;
+  name: string;
+  stage: string | null;
+  /** The tasks that are not yours to move. */
+  waitingOn: { id: string; title: string; days: number }[];
+};
+
+export type Incoming = {
+  id: string; client: string; description: string;
+  amount: number; due: string | null; late: number;
+};
+export type Outgoing = {
+  id: string; description: string; amount: number; recurring: string | null;
+};
+
+export type PostLine = {
+  id: string; platform: string; title: string;
+  summary: string | null; when: string | null; status: string;
+};
+
+export type Thread = {
+  id: string; client: string; logo: string | null;
+  subject: string; preview: string; unread: number; at: string;
+};
+
+export type Dashboard = {
+  viewer: Viewer | null;
+  greeting: string;
+  now: Date;
+  week: Day[];
+  projects: ProjectLine[];
+  money: { incoming: Incoming[]; outgoings: Outgoing[]; inTotal: number; outTotal: number };
+  posts: PostLine[];
+  threads: Thread[];
+};
+
+/** "Hannah", from whatever we actually know. */
+export function firstName(displayName: string | null, email: string | null): string {
+  const named = (displayName ?? "").trim();
+  if (named) return named.split(/\s+/)[0];
+  const local = (email ?? "").split("@")[0].split(/[.\-_]/)[0];
+  return local ? local[0].toUpperCase() + local.slice(1) : "there";
+}
+
+/** Monday to Friday. The weekend is not a column on this card. */
+const FOCUS: Record<string, string> = {
+  client: "Client work",
+  development: "Development",
+  call: "Calls",
+  admin: "Admin",
+};
+
+export async function loadDashboard(): Promise<Dashboard> {
+  await connection();
+  const now = new Date();
+  const viewer = await getViewer();
+  if (!viewer) return demoDashboard(now);
+
+  const supabase = await db();
+  const week = weekRange(now);
+  const days = Array.from({ length: 5 }, (_, i) => addDays(week.from, i));
+  const today = isoDate(now);
+
+  const [blocks, tasks, projects, invoices, expenses, posts, threads, messages] =
+    await Promise.all([
+      supabase.from("time_blocks").select("id, kind, starts_at, ends_at")
+        .gte("starts_at", week.from.toISOString()).lt("starts_at", week.to.toISOString()),
+      supabase.from("tasks")
+        .select("id, title, due_date, status, blocked_at, project_id, projects(name)")
+        .is("completed_at", null).order("due_date", { nullsFirst: false }),
+      supabase.from("projects")
+        .select("id, name, summary, clients(name), stages(name)")
+        .eq("status", "active").eq("archived", false).order("created_at").limit(6),
+      supabase.from("invoices")
+        .select("id, number, amount, status, due_date, clients(name), invoice_line_items(description)")
+        .in("status", ["sent", "draft"]).order("due_date"),
+      supabase.from("expenses").select("id, description, amount, recurring, spent_on")
+        .order("spent_on", { ascending: false }).limit(6),
+      supabase.from("social_posts")
+        .select("id, title, body, status, planned_for, social_accounts(platform)")
+        .in("status", ["draft", "scheduled"]).order("planned_for").limit(8),
+      supabase.from("conversations")
+        .select("id, subject, last_message_at, clients(name, logo_url)")
+        .is("closed_at", null).order("last_message_at", { ascending: false }).limit(5),
+      supabase.from("messages").select("conversation_id, body, author, read_by_owner_at")
+        .order("created_at"),
+    ]);
+
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const taskRows = (tasks.data ?? []) as any[];
+  const blockRows = (blocks.data ?? []) as any[];
+  const messageRows = (messages.data ?? []) as any[];
+
+  return {
+    viewer,
+    greeting: firstName(viewer.displayName, viewer.email),
+    now,
+    week: days.map((d): Day => {
+      const key = isoDate(d);
+      const mine = blockRows.filter((b) => isoDate(new Date(b.starts_at)) === key);
+      const byKind = new Map<string, number>();
+      for (const b of mine) {
+        const mins = (Date.parse(b.ends_at) - Date.parse(b.starts_at)) / 60000;
+        byKind.set(b.kind, (byKind.get(b.kind) ?? 0) + mins);
+      }
+      const top = [...byKind.entries()].sort((a, b) => b[1] - a[1])[0];
+      return {
+        date: key,
+        focus: top ? (FOCUS[top[0]] ?? top[0]) : null,
+        plannedMins: [...byKind.values()].reduce((n, m) => n + m, 0),
+        tasks: taskRows
+          .filter((t) => t.due_date === key && t.status !== "blocked")
+          .slice(0, 4)
+          .map((t) => ({ id: t.id, title: t.title, project: t.projects?.name ?? null })),
+      };
+    }),
+    projects: ((projects.data ?? []) as any[]).map((p): ProjectLine => ({
+      id: p.id,
+      client: p.clients?.name ?? "—",
+      name: p.summary ?? p.name,
+      stage: p.stages?.name ?? null,
+      waitingOn: taskRows
+        .filter((t) => t.project_id === p.id && t.status === "blocked" && t.blocked_at)
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          days: Math.max(0, Math.round(
+            (Date.parse(today) - Date.parse(t.blocked_at.slice(0, 10))) / 86_400_000)),
+        })),
+    })),
+    money: (() => {
+      const incoming = ((invoices.data ?? []) as any[]).map((i): Incoming => ({
+        id: i.id,
+        client: i.clients?.name ?? "—",
+        description: i.invoice_line_items?.[0]?.description ?? i.number,
+        amount: Number(i.amount),
+        due: i.due_date,
+        late: i.status === "sent" && i.due_date && i.due_date < today
+          ? Math.round((Date.parse(today) - Date.parse(i.due_date)) / 86_400_000) : 0,
+      }));
+      const outgoings = ((expenses.data ?? []) as any[]).map((e): Outgoing => ({
+        id: e.id, description: e.description, amount: Number(e.amount), recurring: e.recurring,
+      }));
+      return {
+        incoming, outgoings,
+        inTotal: incoming.reduce((n, i) => n + i.amount, 0),
+        outTotal: outgoings.reduce((n, o) => n + o.amount, 0),
+      };
+    })(),
+    posts: ((posts.data ?? []) as any[]).map((p): PostLine => ({
+      id: p.id, platform: p.social_accounts?.platform ?? "—",
+      title: p.title, summary: p.body, when: p.planned_for, status: p.status,
+    })),
+    threads: ((threads.data ?? []) as any[]).map((t): Thread => {
+      const mine = messageRows.filter((m) => m.conversation_id === t.id);
+      return {
+        id: t.id,
+        client: t.clients?.name ?? "—",
+        logo: t.clients?.logo_url ?? null,
+        subject: t.subject,
+        preview: mine.at(-1)?.body ?? "",
+        unread: mine.filter((m) => m.author === "client" && !m.read_by_owner_at).length,
+        at: t.last_message_at,
+      };
+    }),
+  };
+  /* eslint-enable @typescript-eslint/no-explicit-any */
+}

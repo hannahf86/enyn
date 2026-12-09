@@ -15,18 +15,23 @@ test("an empty layout is the default order", () => {
 });
 
 test("a saved order is kept", () => {
-  assert.deepEqual(parseLayout(["money", "due"]).slice(0, 2), ["money", "due"]);
+  // Written against whatever the cards happen to be called: these
+  // assertions are about parseLayout, and pinning them to ids meant
+  // renaming a card broke two tests that had nothing to say about it.
+  const [first, second] = DEFAULT_LAYOUT;
+  assert.deepEqual(parseLayout([second, first]).slice(0, 2), [second, first]);
 });
 
 test("a card added after someone arranged theirs still appears", () => {
-  const old = parseLayout(["due", "day"]);
+  const old = parseLayout([DEFAULT_LAYOUT[1]]);
   assert.equal(old.length, DEFAULT_LAYOUT.length);
   for (const id of DEFAULT_LAYOUT) assert.ok(old.includes(id), `${id} is missing`);
 });
 
 test("unknown and duplicate ids are dropped", () => {
-  const out = parseLayout(["due", "due", "a-card-we-deleted"]);
-  assert.equal(out.filter((id) => id === "due").length, 1);
+  const [first] = DEFAULT_LAYOUT;
+  const out = parseLayout([first, first, "a-card-we-deleted"]);
+  assert.equal(out.filter((id) => id === first).length, 1);
   assert.equal(out.length, DEFAULT_LAYOUT.length);
 });
 

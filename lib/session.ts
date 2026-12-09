@@ -4,6 +4,7 @@ import { db } from "./supabase/server";
 export type Viewer = {
   userId: string;
   email: string | null;
+  displayName: string | null;
   workspaceId: string;
   workspaceName: string;
   role: "owner" | "client";
@@ -42,7 +43,7 @@ export async function getViewer(): Promise<Viewer | null> {
   // and running bootstrap_workspace().
   const { data } = await supabase
     .from("memberships")
-    .select("role, card_layout, workspace_id, workspaces(name)")
+    .select("role, display_name, card_layout, workspace_id, workspaces(name)")
     .eq("user_id", user.id)
     .order("created_at", { ascending: true })
     .limit(1)
@@ -52,6 +53,7 @@ export async function getViewer(): Promise<Viewer | null> {
 
   const row = data as unknown as {
     role: "owner" | "client";
+    display_name: string | null;
     card_layout: string[] | null;
     workspace_id: string;
     workspaces: { name: string } | null;
@@ -60,6 +62,7 @@ export async function getViewer(): Promise<Viewer | null> {
   return {
     userId: user.id,
     email: user.email ?? null,
+    displayName: row.display_name,
     workspaceId: row.workspace_id,
     workspaceName: row.workspaces?.name ?? "Your studio",
     role: row.role,

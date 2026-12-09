@@ -5,7 +5,7 @@ import type { Notebook } from "./notes";
 import type { Plan } from "./social";
 import type { Thread } from "./inbox";
 import type { Project } from "./projects";
-import type { TodayData } from "./today";
+import type { Dashboard } from "./dashboard";
 
 /**
  * Three clients, so there is something to look at.
@@ -163,38 +163,77 @@ export function demoProjects(): Project[] {
   ];
 }
 
-/** The same three clients, seen from Today. */
-export function demoToday(now: Date): TodayData {
-  const projects = demoProjects();
+/** Who the demo pretends you are. */
+export const DEMO_NAME = "Hannah";
+
+/** The same three clients, seen from the dashboard. */
+export function demoDashboard(now: Date): Dashboard {
+  const monday = new Date(now);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  const dayOf = (i: number) =>
+    new Date(monday.getTime() + i * day).toISOString().slice(0, 10);
+
   return {
     viewer: null,
+    greeting: DEMO_NAME,
     now,
-    due: [
-      { id: "t1", title: "Finalise homepage designs", project: "Forma website", due: date(0) },
-      { id: "t5", title: "Build responsive navigation", project: "Orbit app", due: date(1) },
-      { id: "t7", title: "Send handoff documentation", project: "Luma identity", due: date(3) },
+    week: [
+      { date: dayOf(0), focus: "Client work", plannedMins: 330, tasks: [
+        { id: "w1", title: "Finalise homepage designs", project: "Forma website" },
+        { id: "w2", title: "Second pass on the hero", project: "Forma website" },
+      ] },
+      { date: dayOf(1), focus: "Development", plannedMins: 240, tasks: [
+        { id: "w3", title: "Build responsive navigation", project: "Orbit app" },
+      ] },
+      { date: dayOf(2), focus: "Client work", plannedMins: 270, tasks: [
+        { id: "w4", title: "Offline sync edge cases", project: "Orbit app" },
+      ] },
+      { date: dayOf(3), focus: "Admin", plannedMins: 120, tasks: [
+        { id: "w5", title: "Send handoff documentation", project: "Luma identity" },
+        { id: "w6", title: "Send revised quote for phase 2", project: null },
+      ] },
+      { date: dayOf(4), focus: null, plannedMins: 0, tasks: [] },
     ],
-    blocks: [
-      { id: "b1", title: "Deep work", project: "Forma website", from: at(0, "09:00"), to: at(0, "11:00"), kind: "client" },
-      { id: "b2", title: "Design check-in", project: "Forma website", from: at(0, "11:30"), to: at(0, "12:00"), kind: "call" },
-      { id: "b3", title: "Discovery call", project: "Orbit app", from: at(0, "14:00"), to: at(0, "14:30"), kind: "call" },
+    projects: [
+      { id: "demo-forma", client: "Forma", name: "Website redesign", stage: "Design",
+        waitingOn: [{ id: "t3", title: "Product photography from Mia", days: 9 }] },
+      { id: "demo-orbit", client: "Orbit", name: "React Native build", stage: "Build",
+        waitingOn: [] },
+      { id: "demo-luma", client: "Luma Studio", name: "Brand and monthly support",
+        stage: "Handover", waitingOn: [] },
     ],
-    waiting: [
-      { id: "t3", title: "Product photography from Mia", project: "Forma website", days: 9 },
-    ],
-    owed: [
-      { id: "i2", number: "HF-0002", client: "Forma", amount: 2400, days: 18 },
-    ],
-    projects: projects.map((p) => ({
-      id: p.id, name: p.name, stage: p.stage ? p.stage[0].toUpperCase() + p.stage.slice(1) : null,
-      planned: p.time.weekPlanned, logged: p.time.weekLogged,
-    })),
+    money: {
+      incoming: [
+        { id: "i2", client: "Forma", description: "Design phase, first half",
+          amount: 2400, due: dayOf(-11), late: 18 },
+        { id: "i4", client: "Orbit", description: "Build, first milestone",
+          amount: 4000, due: dayOf(13), late: 0 },
+      ],
+      outgoings: [
+        { id: "e1", description: "Figma Professional", amount: 15, recurring: "monthly" },
+        { id: "e2", description: "Supabase Pro", amount: 20, recurring: "monthly" },
+        { id: "e3", description: "Accountant", amount: 180, recurring: null },
+      ],
+      inTotal: 6400,
+      outTotal: 215,
+    },
     posts: [
-      { id: "p1", title: "From wireframe to a thoughtful homepage", platform: "LinkedIn", when: at(1, "09:00"), status: "scheduled" },
-      { id: "p2", title: "Three small accessibility wins", platform: "LinkedIn", when: at(3, "10:00"), status: "draft" },
-      { id: "p3", title: "Offline-first is mostly about trust", platform: "Bluesky", when: at(4, "12:00"), status: "draft" },
+      { id: "sp1", platform: "LinkedIn", title: "From wireframe to a thoughtful homepage",
+        summary: "The bit nobody shows: three rounds of nav before the simple one.",
+        when: at(1, "09:00"), status: "scheduled" },
+      { id: "sp2", platform: "LinkedIn", title: "Three small accessibility wins",
+        summary: null, when: at(3, "10:00"), status: "draft" },
+      { id: "sp3", platform: "Bluesky", title: "Offline-first is mostly about trust",
+        summary: null, when: at(4, "12:00"), status: "draft" },
     ],
-    money: { income: 4500, outgoings: 215, currency: "GBP" },
+    threads: [
+      { id: "dt2", client: "Orbit", logo: null, subject: "Offline sync — edge cases",
+        preview: "What happens if someone edits the same record on two devices?",
+        unread: 1, at: at(-1, "16:20") },
+      { id: "dt1", client: "Forma", logo: null, subject: "Product photography",
+        preview: "Thursday moved. I will chase the photographer today.",
+        unread: 1, at: at(-2, "09:15") },
+    ],
   };
 }
 
@@ -264,6 +303,8 @@ export function demoFinances(now: Date): Finances {
     currency: "GBP",
   };
 }
+
+/** The same three, seen from Clients. */
 
 /** The same three, seen from Clients. */
 export function demoClients(): Client[] {

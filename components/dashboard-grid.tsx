@@ -157,7 +157,7 @@ export function DashboardGrid({
       <p aria-live="polite" className="sr-only">{said}</p>
 
       <SortableContext items={shown} strategy={rectSortingStrategy}>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-7 lg:grid-cols-3">
           {shown.map((id) => (
             <Sortable
               key={id}

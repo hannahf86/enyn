@@ -7,14 +7,11 @@
  * only be checked by looking at the page.
  */
 export const CARDS = [
-  { id: "focus", title: "Your day at a glance", span: "full" },
-  { id: "due", title: "Work due this week", span: "wide" },
-  { id: "day", title: "Your day", span: "narrow" },
-  { id: "waiting", title: "Waiting on someone else", span: "wide" },
-  { id: "owed", title: "You are owed", span: "narrow" },
-  { id: "projects", title: "Active projects", span: "wide" },
-  { id: "social", title: "Going out this week", span: "narrow" },
-  { id: "money", title: "Finances", span: "narrow" },
+  { id: "schedule", title: "My schedule", span: "full" },
+  { id: "projects", title: "Projects", span: "wide" },
+  { id: "money", title: "Finance", span: "narrow" },
+  { id: "posts", title: "Upcoming posts", span: "wide" },
+  { id: "messages", title: "Messages", span: "narrow" },
 ] as const;
 
 export type CardId = (typeof CARDS)[number]["id"];

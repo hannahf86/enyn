@@ -41,7 +41,7 @@ export default function WorkspaceLayout({
           </Suspense>
           <SearchBox />
         </div>
-        <main className="flex-1 overflow-y-auto px-8 pb-16">{children}</main>
+        <main className="flex-1 overflow-y-auto px-10 pb-20">{children}</main>
       </div>
     </div>
   );

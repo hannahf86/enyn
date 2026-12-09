@@ -42,10 +42,10 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-xl border border-border bg-surface p-6 ${className}`}
+      className={`rounded-xl border border-border bg-surface p-7 ${className}`}
     >
       {title ? (
-        <div className="mb-4 flex items-baseline justify-between gap-4">
+        <div className="mb-5 flex items-baseline justify-between gap-4">
           <h2 className="text-subhead font-semibold">{title}</h2>
           {action}
         </div>

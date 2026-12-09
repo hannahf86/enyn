@@ -1,4 +1,4 @@
-import { NAV } from "@/lib/nav";
+import { NAV, NAV_MORE } from "@/lib/nav";
 import { Icon } from "./icons";
 import Link from "next/link";
 
@@ -19,30 +19,34 @@ export function NavItems({
   /** Server-rendered extras, keyed by href — the inbox's unread count. */
   slots?: Record<string, React.ReactNode>;
 }) {
+  const item = (i: (typeof NAV)[number]) => {
+    const here = active === i.href || (active?.startsWith(`${i.href}/`) ?? false);
+    return (
+      <li key={i.href}>
+        <Link
+          href={i.href}
+          aria-current={here ? "page" : undefined}
+          className={`flex items-center gap-4 rounded-lg px-3 py-2.5 text-subhead transition-colors ${
+            here ? "bg-selected text-text" : "text-muted hover:bg-subtle hover:text-text"
+          }`}
+        >
+          <Icon name={i.icon} />
+          {i.label}
+          {slots?.[i.href] ? <span className="ml-auto">{slots[i.href]}</span> : null}
+        </Link>
+      </li>
+    );
+  };
+
   return (
-    <ul className="mt-3 space-y-1 px-4">
-      {NAV.map((item) => {
-        const here =
-          active === item.href || (active?.startsWith(`${item.href}/`) ?? false);
-        return (
-          <li key={item.href}>
-            <Link
-              href={item.href}
-              aria-current={here ? "page" : undefined}
-              className={`flex items-center gap-4 rounded-lg px-3 py-2.5 text-subhead transition-colors ${
-                here ? "bg-selected text-text" : "text-muted hover:bg-subtle hover:text-text"
-              }`}
-            >
-              <Icon name={item.icon} />
-              {item.label}
-              {slots?.[item.href] ? (
-                <span className="ml-auto">{slots[item.href]}</span>
-              ) : null}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="mt-3 space-y-1 px-4">{NAV.map(item)}</ul>
+      {/* The six above are the ones in the sketch. These three are real
+          screens that did not make that list; burying them entirely
+          would be worse than a rule and a slightly longer sidebar. */}
+      <div className="mx-5 mt-6 border-t border-border" />
+      <ul className="mt-4 space-y-1 px-4">{NAV_MORE.map(item)}</ul>
+    </>
   );
 }
 

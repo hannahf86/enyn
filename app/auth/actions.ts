@@ -36,7 +36,7 @@ export async function login(_prev: AuthState, formData: FormData): Promise<AuthS
   // Where they were going before the gate stopped them. Only ever a
   // path on this site: an absolute URL here would be an open redirect.
   const next = text(formData.get("next"), 200);
-  const back = next.startsWith("/") && !next.startsWith("//") ? next : "/today";
+  const back = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
   if (!email || !password) return { error: "Email and password are required." };
 
   const supabase = await db();
@@ -60,7 +60,7 @@ export async function signup(_prev: AuthState, formData: FormData): Promise<Auth
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: await absoluteUrl("/auth/callback?next=/today") },
+    options: { emailRedirectTo: await absoluteUrl("/auth/callback?next=/dashboard") },
   });
   if (error) return { error: error.message };
 
@@ -99,7 +99,7 @@ export async function updatePassword(
   if (error) return { error: error.message };
 
   revalidatePath("/", "layout");
-  redirect("/today");
+  redirect("/dashboard");
 }
 
 export async function signOut() {

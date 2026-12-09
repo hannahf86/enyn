@@ -50,6 +50,9 @@ create table if not exists clients (
   name          text not null,
   company       text,
   contact_name  text,
+  -- Shown beside their messages and on their portal later. Null is
+  -- normal and renders as initials; most clients never send you one.
+  logo_url      text,
   email         text,
   phone         text,
   website       text,
@@ -85,6 +88,10 @@ create table if not exists memberships (
   -- client sees nothing; an owner row with one implies a scoping that is
   -- never applied. Both are bugs, so the database refuses them.
   client_id    uuid,
+  -- What to call you. "Hello Hannah", not "Hello hannah@jorvikweb.dev".
+  -- Here rather than on the workspace because the greeting is to a
+  -- person and a workspace will eventually have two of them.
+  display_name text,
   -- Where the draggable cards ended up. Per person, not per workspace: it
   -- is a preference, and the portal's client members will want their own.
   card_layout  jsonb not null default '[]'::jsonb,

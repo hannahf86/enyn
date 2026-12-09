@@ -27,12 +27,24 @@ export type Settings = {
 
 export type Stage = { id: string; key: string; name: string };
 
+export type WorkingDay = {
+  weekday: number;
+  label: string;
+  workMins: number;
+  breakMins: number;
+};
+
+export const WEEKDAY_NAMES = [
+  "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+];
+
 export type SettingsPage = {
   /** Null when there is no database yet — the form shows, saving does not. */
   live: boolean;
   workspaceName: string;
   settings: Settings;
   stages: Stage[];
+  days: WorkingDay[];
 };
 
 const BLANK: Settings = {
@@ -69,13 +81,20 @@ export async function loadSettings(): Promise<SettingsPage> {
         { id: "s3", key: "build", name: "Build" },
         { id: "s4", key: "handover", name: "Handover" },
       ],
+      days: WEEKDAY_NAMES.map((label, i) => ({
+        weekday: i + 1,
+        label,
+        workMins: i < 5 ? 420 : 0,
+        breakMins: i < 5 ? 60 : 0,
+      })),
     };
   }
 
   const supabase = await db();
-  const [settings, stages] = await Promise.all([
+  const [settings, stages, days] = await Promise.all([
     supabase.from("workspace_settings").select("*").maybeSingle(),
     supabase.from("stages").select("id, key, name").order("order_index"),
+    supabase.from("working_days").select("weekday, work_mins, break_mins").order("weekday"),
   ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -99,6 +118,15 @@ export async function loadSettings(): Promise<SettingsPage> {
     stages: ((stages.data ?? []) as any[]).map((st) => ({
       id: st.id, key: st.key, name: st.name,
     })),
+    days: WEEKDAY_NAMES.map((label, i) => {
+      const row = ((days.data ?? []) as any[]).find((d) => d.weekday === i + 1);
+      return {
+        weekday: i + 1,
+        label,
+        workMins: row?.work_mins ?? 0,
+        breakMins: row?.break_mins ?? 0,
+      };
+    }),
   };
   /* eslint-enable @typescript-eslint/no-explicit-any */
 }

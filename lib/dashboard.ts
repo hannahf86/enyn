@@ -3,16 +3,16 @@ import { connection } from "next/server";
 import { db } from "./supabase/server";
 import { getViewer, type Viewer } from "./session";
 import { demoDashboard } from "./demo";
-import { addDays, isoDate, weekRange } from "./dates";
-
-export type DayTask = { id: string; title: string; project: string | null };
+import { addDays, isoDate, londonWeekday, weekRange } from "./dates";
+import { planDay, type DayPlan, type PlannableTask } from "./plan";
 
 export type Day = {
   date: string;
+  weekday: number;
   /** What this day is mostly about. One word, from the work on it. */
   focus: string | null;
-  plannedMins: number;
-  tasks: DayTask[];
+  /** What fits, what does not, and how full it is. See lib/plan.ts. */
+  plan: DayPlan;
 };
 
 export type ProjectLine = {
@@ -80,13 +80,14 @@ export async function loadDashboard(): Promise<Dashboard> {
   const days = Array.from({ length: 5 }, (_, i) => addDays(week.from, i));
   const today = isoDate(now);
 
-  const [blocks, tasks, projects, invoices, expenses, posts, threads, messages] =
+  const [blocks, tasks, projects, invoices, expenses, posts, threads, messages, workingDays] =
     await Promise.all([
-      supabase.from("time_blocks").select("id, kind, starts_at, ends_at")
+      supabase.from("time_blocks").select("id, kind, task_id, starts_at, ends_at")
         .gte("starts_at", week.from.toISOString()).lt("starts_at", week.to.toISOString()),
       supabase.from("tasks")
-        .select("id, title, due_date, status, blocked_at, project_id, projects(name)")
-        .is("completed_at", null).order("due_date", { nullsFirst: false }),
+        .select("id, title, due_date, status, blocked_at, estimate_mins, order_index, project_id, projects(name)")
+        .is("completed_at", null)
+        .order("due_date", { nullsFirst: false }).order("order_index"),
       supabase.from("projects")
         .select("id, name, summary, clients(name), stages(name)")
         .eq("status", "active").eq("archived", false).order("created_at").limit(6),
@@ -103,6 +104,7 @@ export async function loadDashboard(): Promise<Dashboard> {
         .is("closed_at", null).order("last_message_at", { ascending: false }).limit(5),
       supabase.from("messages").select("conversation_id, body, author, read_by_owner_at")
         .order("created_at"),
+      supabase.from("working_days").select("weekday, work_mins, break_mins"),
     ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -116,6 +118,10 @@ export async function loadDashboard(): Promise<Dashboard> {
     now,
     week: days.map((d): Day => {
       const key = isoDate(d);
+      const weekday = londonWeekday(d);
+      const hours = ((workingDays.data ?? []) as any[])
+        .find((w) => w.weekday === weekday) ?? { work_mins: 0, break_mins: 0 };
+
       const mine = blockRows.filter((b) => isoDate(new Date(b.starts_at)) === key);
       const byKind = new Map<string, number>();
       for (const b of mine) {
@@ -123,14 +129,31 @@ export async function loadDashboard(): Promise<Dashboard> {
         byKind.set(b.kind, (byKind.get(b.kind) ?? 0) + mins);
       }
       const top = [...byKind.entries()].sort((a, b) => b[1] - a[1])[0];
+
+      // Everything due that day, in the order it would be done.
+      // Blocked tasks are left out: you cannot do them, so counting
+      // them against your day would make it look full of work you are
+      // not allowed to start.
+      const booked = new Set(mine.map((b) => b.task_id).filter(Boolean));
+      const due: PlannableTask[] = taskRows
+        .filter((t) => t.due_date === key && t.status !== "blocked")
+        .map((t) => ({
+          id: t.id, title: t.title,
+          project: t.projects?.name ?? null,
+          estimateMins: t.estimate_mins ?? null,
+          booked: booked.has(t.id),
+        }));
+
       return {
         date: key,
+        weekday,
         focus: top ? (FOCUS[top[0]] ?? top[0]) : null,
-        plannedMins: [...byKind.values()].reduce((n, m) => n + m, 0),
-        tasks: taskRows
-          .filter((t) => t.due_date === key && t.status !== "blocked")
-          .slice(0, 4)
-          .map((t) => ({ id: t.id, title: t.title, project: t.projects?.name ?? null })),
+        plan: planDay({
+          tasks: due,
+          workMins: hours.work_mins,
+          breakMins: hours.break_mins,
+          blockedMins: [...byKind.values()].reduce((n, m) => n + m, 0),
+        }),
       };
     }),
     projects: ((projects.data ?? []) as any[]).map((p): ProjectLine => ({

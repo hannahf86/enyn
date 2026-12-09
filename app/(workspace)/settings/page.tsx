@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Card, PageHeader } from "@/components/ui";
 import { SettingsForm, Field } from "@/components/settings-form";
 import { loadSettings } from "@/lib/settings";
-import { saveBusiness, saveMoney, saveStages } from "./actions";
+import { saveBusiness, saveMoney, saveStages, saveWorkingDays } from "./actions";
 
 export default function Page() {
   return (
@@ -20,7 +20,7 @@ export default function Page() {
 }
 
 async function Panels() {
-  const { live, settings: s, stages } = await loadSettings();
+  const { live, settings: s, stages, days } = await loadSettings();
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -92,6 +92,59 @@ async function Panels() {
             <Field label="Set aside for tax" name="taxPct" value={s.taxPct} type="number"
                    hint="A percentage of what you are paid. Enyn only tells you the number." />
           </div>
+        </SettingsForm>
+      </Card>
+
+      <Card title="Your working week">
+        <p className="text-body text-muted">
+          How long each day is, and how much of it is breaks. The
+          dashboard uses these to work out whether a day can hold what
+          is due on it — so a day set to nothing is a day off, and
+          anything landing on it says so.
+        </p>
+        <SettingsForm action={saveWorkingDays}>
+          <table className="mt-5 w-full text-body">
+            <thead>
+              <tr className="text-left text-small uppercase tracking-wider text-muted">
+                <th scope="col" className="pb-3 font-normal">Day</th>
+                <th scope="col" className="pb-3 font-normal">Hours</th>
+                <th scope="col" className="pb-3 font-normal">Of which breaks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.weekday} className="border-t border-border">
+                  <th scope="row" className="py-2 text-left font-normal">
+                    <label htmlFor={`f-work-${d.weekday}`}>{d.label}</label>
+                  </th>
+                  <td className="py-2 pr-4">
+                    <input
+                      id={`f-work-${d.weekday}`}
+                      name={`work-${d.weekday}`}
+                      type="number"
+                      min="0"
+                      max="24"
+                      step="0.5"
+                      defaultValue={d.workMins / 60}
+                      className="w-24 rounded-lg border border-border bg-subtle px-3 py-2 text-body text-text focus:border-control"
+                    />
+                  </td>
+                  <td className="py-2">
+                    <input
+                      aria-label={`${d.label} breaks, in hours`}
+                      name={`break-${d.weekday}`}
+                      type="number"
+                      min="0"
+                      max="24"
+                      step="0.25"
+                      defaultValue={d.breakMins / 60}
+                      className="w-24 rounded-lg border border-border bg-subtle px-3 py-2 text-body text-text focus:border-control"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </SettingsForm>
       </Card>
 

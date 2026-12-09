@@ -254,3 +254,32 @@ select test_refused(
 
 select test_eq((select count(*)::int from files where expires_on is not null),
                1, 'and it can say when it stops being true');
+
+-- --- A working week -------------------------------------------------
+-- As nobody in particular: the block above left us signed in as Ada,
+-- and Ada cannot see another workspace's week — which is the point of
+-- every other test in this file, and makes this one fail for a reason
+-- that has nothing to do with what it is checking.
+reset role;
+
+-- Seven rows per workspace, created with it. The planner reads them to
+-- decide whether a day can hold what is due on it, so a workspace
+-- without them has no opinion about any day.
+select test_eq(
+  (select count(*)::int from working_days w
+   join memberships m on m.workspace_id = w.workspace_id
+   where m.user_id = '33333333-3333-3333-3333-333333333333'),
+  7, 'a new workspace gets a working week');
+
+select test_refused(
+  'insert into working_days (weekday, work_mins, break_mins) values (1, 60, 120)',
+  'a day cannot be more break than day');
+
+select test_refused(
+  'insert into working_days (weekday, work_mins) values (9, 60)',
+  'and there is no ninth day');
+
+select test_refused(
+  format('insert into tasks (workspace_id, title, estimate_mins) values (%L, ''x'', 0)',
+         (select id from workspaces where slug = 'ada')),
+  'a task that takes no time is not an estimate');

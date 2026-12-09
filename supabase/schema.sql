@@ -295,6 +295,11 @@ create table if not exists tasks (
   -- What kind of work, which is what the calendar colours by.
   kind         text not null default 'client'
                  check (kind in ('client', 'development', 'admin')),
+  -- How long you think it will take. Null means you have not said,
+  -- which the planner shows rather than guesses at: a day that looks
+  -- half empty because three tasks have no estimate is worse than a
+  -- day that admits it does not know.
+  estimate_mins int check (estimate_mins is null or estimate_mins > 0),
   -- When it became blocked, so the dashboard can say "waiting 9 days"
   -- rather than just "waiting". A date is the whole value of the card.
   blocked_at   timestamptz,
@@ -523,6 +528,28 @@ begin
       foreign key (workspace_id, goal_id) references goals (workspace_id, id) on delete set null (goal_id);
   end if;
 end $$;
+
+-- How long a day is, one row per weekday.
+--
+-- Rows rather than fourteen columns on settings, because the thing you
+-- actually want to say is "Fridays are short" and "I do not work
+-- Sundays", and those are values rather than schema. Monday is 1,
+-- Sunday is 7, matching lib/dates.
+create table if not exists working_days (
+  id           uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
+  weekday      int not null check (weekday between 1 and 7),
+  -- The whole day, including the breaks in it.
+  work_mins    int not null default 0 check (work_mins between 0 and 1440),
+  -- Taken out of it. Lunch, the walk, the staring out of the window
+  -- that is actually how the hard problem gets solved.
+  break_mins   int not null default 0 check (break_mins between 0 and 1440),
+
+  unique (workspace_id, id),
+  unique (workspace_id, weekday),
+  -- A day cannot be more break than day.
+  constraint breaks_fit check (break_mins <= work_mins)
+);
 
 -- ============================================================
 -- 6. TALKING TO A CLIENT
@@ -856,6 +883,7 @@ begin
     'clients', 'stages', 'projects', 'milestones', 'tasks', 'files',
     'time_blocks', 'time_entries', 'notes', 'goals',
     'social_accounts', 'social_posts', 'conversations', 'messages',
+    'working_days',
     'workspace_settings', 'quotes', 'invoices', 'invoice_line_items', 'expenses'
   ]
   loop
@@ -940,6 +968,15 @@ begin
   insert into social_accounts (workspace_id, platform, order_index)
   select new_ws, p.name, p.ord
   from (values ('LinkedIn', 1), ('Instagram', 2), ('Bluesky', 3)) as p(name, ord);
+
+  -- Seven hours with an hour of breaks in it, Monday to Friday, and
+  -- nothing at the weekend. A guess, but a defensible one, and every
+  -- number is yours to change in Settings.
+  insert into working_days (workspace_id, weekday, work_mins, break_mins)
+  select new_ws, d.n, d.work, d.brk
+  from (values (1, 420, 60), (2, 420, 60), (3, 420, 60), (4, 420, 60),
+               (5, 420, 60), (6, 0, 0), (7, 0, 0)) as d(n, work, brk)
+  on conflict (workspace_id, weekday) do nothing;
 
   return new_ws;
 end $$;

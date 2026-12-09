@@ -107,13 +107,16 @@ begin
 
   select id into m_id from milestones where project_id = p_forma and name = 'Homepage design';
 
-  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, blocked_at, blocked_on, order_index)
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, estimate_mins, blocked_at, blocked_on, order_index)
   values
-    (ws, p_forma, m_id, 'Finalise homepage designs', 'in_progress', 'client', current_date,     null, null, 1),
-    (ws, p_forma, m_id, 'Second pass on the hero',   'not_started', 'client', current_date + 1, null, null, 2),
+    (ws, p_forma, m_id, 'Finalise homepage designs', 'in_progress', 'client', current_date,     120, null, null, 1),
+    (ws, p_forma, m_id, 'Second pass on the hero',   'not_started', 'client', current_date + 1,  90, null, null, 2),
     (ws, p_forma, m_id, 'Product photography from Mia', 'blocked',  'client', current_date - 2,
-       now() - interval '9 days', 'client', 3),
-    (ws, p_forma, null, 'Send revised quote for phase 2', 'not_started', 'admin', current_date + 3, null, null, 4);
+       null, now() - interval '9 days', 'client', 3),
+    -- Deliberately without an estimate: the planner has to show that
+    -- it does not know rather than quietly counting it as nothing.
+    (ws, p_forma, null, 'Send revised quote for phase 2', 'not_started', 'admin', current_date + 3,
+       null, null, null, 4);
 
   insert into files (workspace_id, project_id, name, description, storage_path, file_type, file_size, uploaded_by)
   values (ws, p_forma, 'Forma_wireframes_v03.pdf', 'Third pass, with the simplified nav.',
@@ -154,10 +157,10 @@ begin
     (ws, p_orbit, s_hand,  'App store submission','not_started', current_date + 44, 5, null);
 
   select id into m_id from milestones where project_id = p_orbit and name = 'Offline sync';
-  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, order_index)
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, estimate_mins, order_index)
   values
-    (ws, p_orbit, m_id, 'Build responsive navigation', 'in_progress', 'client', current_date + 1, 1),
-    (ws, p_orbit, m_id, 'Conflict resolution for edits', 'not_started', 'client', current_date + 5, 2);
+    (ws, p_orbit, m_id, 'Build responsive navigation', 'in_progress', 'client', current_date + 1, 180, 1),
+    (ws, p_orbit, m_id, 'Conflict resolution for edits', 'not_started', 'client', current_date + 5, 120, 2);
 
   insert into invoices (workspace_id, client_id, project_id, number, amount, status, due_date)
   values (ws, c_orbit, p_orbit, 'HF-0004', 4000, 'draft', current_date + 14);
@@ -175,8 +178,8 @@ begin
     (ws, p_luma, s_hand, 'Monthly support',  'in_progress', null,           3, null);
 
   select id into m_id from milestones where project_id = p_luma and name = 'Monthly support';
-  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, order_index)
-  values (ws, p_luma, m_id, 'Send handoff documentation', 'not_started', 'client', current_date + 3, 1);
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, estimate_mins, order_index)
+  values (ws, p_luma, m_id, 'Send handoff documentation', 'not_started', 'client', current_date + 3, 60, 1);
 
   insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, paid_date)
   values (ws, c_luma, p_luma, 'HF-0003', 900, 'paid', current_date - 12, current_date + 2, current_date - 5);

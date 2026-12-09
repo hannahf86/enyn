@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/supabase/server";
 import { currency, hexColour, optional, percent, text } from "@/lib/forms";
+import { minutes } from "@/lib/forms";
 
 export type Saved = { ok: boolean; message: string };
 
@@ -95,5 +96,41 @@ export async function saveStages(_prev: Saved | null, form: FormData): Promise<S
 
   revalidatePath("/settings");
   revalidatePath("/projects");
+  return { ok: true, message: "Saved." };
+}
+
+
+/**
+ * How long each day is, and how much of it is breaks.
+ *
+ * The planner reads these to decide whether a day can hold what is due
+ * on it, so a number typed here is the difference between "that week
+ * is fine" and "Wednesday is two hours over". Breaks are clamped to
+ * the day: an hour of lunch in a nought-hour Sunday is not a thing.
+ */
+export async function saveWorkingDays(
+  _prev: Saved | null,
+  form: FormData,
+): Promise<Saved> {
+  const rows = Array.from({ length: 7 }, (_, i) => {
+    const weekday = i + 1;
+    const work = minutes(form.get(`work-${weekday}`));
+    const brk = Math.min(work, minutes(form.get(`break-${weekday}`)));
+    return { weekday, work_mins: work, break_mins: brk };
+  });
+
+  const supabase = await client();
+  if (!supabase) return NO_DATABASE;
+
+  for (const row of rows) {
+    const { error } = await supabase
+      .from("working_days")
+      .update({ work_mins: row.work_mins, break_mins: row.break_mins })
+      .eq("weekday", row.weekday);
+    if (error) return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/settings");
+  revalidatePath("/dashboard");
   return { ok: true, message: "Saved." };
 }

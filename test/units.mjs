@@ -213,7 +213,7 @@ test("a client since reads as a month, not a weekday", () => {
 });
 
 // --- Reading a form, on the server -----------------------------------
-import { text, optional, percent, hexColour, currency } from "../lib/forms.ts";
+import { text, optional, percent, hexColour, currency, minutes } from "../lib/forms.ts";
 
 test("text is trimmed and bounded", () => {
   assert.equal(text("  hello  "), "hello");
@@ -284,4 +284,99 @@ test("isWithin answers for both kinds", () => {
   assert.equal(isWithin("ws-1/studio/a.pdf", "ws-1", null), true);
   assert.equal(isWithin("ws-2/proj-9/a.pdf", "ws-1", "proj-9"), false);
   assert.equal(isWithin("ws-1/studio/a.pdf", "ws-1", "proj-9"), false);
+});
+
+// --- What fits in a day ----------------------------------------------
+import { planDay, dayCapacity, loadRatio, MAX_PER_DAY } from "../lib/plan.ts";
+
+const task = (id, mins, booked = false) =>
+  ({ id, title: id, project: null, estimateMins: mins, booked });
+
+test("a day is its hours minus its breaks", () => {
+  assert.equal(dayCapacity(420, 60), 360);
+  assert.equal(dayCapacity(0, 0), 0);
+  // A day cannot be less than nothing, whatever settings says.
+  assert.equal(dayCapacity(60, 120), 0);
+});
+
+test("five tasks is the most a day shows, and the rest are not hidden", () => {
+  const tasks = Array.from({ length: 7 }, (_, i) => task(`t${i}`, 30));
+  const plan = planDay({ tasks, workMins: 480, breakMins: 60 });
+  assert.equal(plan.placed.length, MAX_PER_DAY);
+  assert.equal(plan.overflow.length, 2);
+  assert.deepEqual(plan.overflow.map((t) => t.id), ["t5", "t6"]);
+});
+
+test("the overflow still counts against the day", () => {
+  // Seven half-hour tasks is three and a half hours of work whether or
+  // not the card can draw them all.
+  const tasks = Array.from({ length: 7 }, (_, i) => task(`t${i}`, 30));
+  const plan = planDay({ tasks, workMins: 420, breakMins: 60 });
+  assert.equal(plan.committedMins, 210);
+});
+
+test("calendar blocks eat the day too", () => {
+  const plan = planDay({
+    tasks: [task("a", 60)], workMins: 420, breakMins: 60, blockedMins: 180,
+  });
+  assert.equal(plan.committedMins, 240);
+  assert.equal(plan.freeMins, 120);
+  assert.equal(plan.over, false);
+});
+
+test("a task already on the calendar is not counted twice", () => {
+  // Three hours blocked out for the very task being counted. The day
+  // is three hours committed, not six.
+  const plan = planDay({
+    tasks: [task("a", 180, true)], workMins: 420, breakMins: 60, blockedMins: 180,
+  });
+  assert.equal(plan.committedMins, 180);
+  assert.equal(plan.over, false);
+  assert.equal(plan.placed.length, 1, "and it still shows on the day");
+});
+
+test("a booked task with no estimate is not a missing estimate", () => {
+  const plan = planDay({
+    tasks: [task("a", null, true)], workMins: 420, breakMins: 60, blockedMins: 60,
+  });
+  assert.equal(plan.unestimated, 0);
+});
+
+test("a day that does not fit says so", () => {
+  const plan = planDay({
+    tasks: [task("a", 240), task("b", 240)], workMins: 420, breakMins: 60,
+  });
+  assert.equal(plan.over, true);
+  assert.equal(plan.freeMins, -120);
+});
+
+test("a task with no estimate counts as nothing and is flagged", () => {
+  const plan = planDay({
+    tasks: [task("a", null), task("b", 60)], workMins: 420, breakMins: 60,
+  });
+  assert.equal(plan.committedMins, 60);
+  assert.equal(plan.unestimated, 1);
+  assert.equal(plan.over, false, "an unknown is not an overrun");
+});
+
+test("a day you do not work is full the moment anything lands on it", () => {
+  const plan = planDay({ tasks: [task("a", 30)], workMins: 0, breakMins: 0 });
+  assert.equal(plan.capacityMins, 0);
+  assert.equal(plan.over, true);
+  assert.equal(loadRatio(plan), 1);
+});
+
+test("an empty day you do not work is not over", () => {
+  const plan = planDay({ tasks: [], workMins: 0, breakMins: 0 });
+  assert.equal(plan.over, false);
+  assert.equal(loadRatio(plan), 0);
+});
+
+test("hours typed by a person become minutes a calendar can use", () => {
+  assert.equal(minutes("7"), 420);
+  assert.equal(minutes("6.5"), 390);
+  assert.equal(minutes("0"), 0);
+  assert.equal(minutes("-3"), 0, "a negative day is not a short day");
+  assert.equal(minutes("99"), 1440, "and a day has a ceiling");
+  assert.equal(minutes("lunch"), 0);
 });

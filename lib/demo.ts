@@ -6,6 +6,7 @@ import type { Plan } from "./social";
 import type { Thread } from "./inbox";
 import type { Project } from "./projects";
 import type { Dashboard } from "./dashboard";
+import { planDay } from "./plan";
 
 /**
  * Three clients, so there is something to look at.
@@ -163,6 +164,30 @@ export function demoProjects(): Project[] {
   ];
 }
 
+/** One day of the demo week, run through the real planner. */
+function demoDay(
+  date: string,
+  weekday: number,
+  blockedMins: number,
+  tasks: [string, string, string | null, number | null, boolean?][],
+) {
+  return {
+    date,
+    weekday,
+    focus: blockedMins ? ["Client work", "Development", "Client work", "Admin", null][weekday - 1] : null,
+    plan: planDay({
+      tasks: tasks.map(([id, title, project, estimateMins, booked]) => ({
+        id, title, project, estimateMins, booked: booked ?? false,
+      })),
+      // Seven hours with an hour of breaks, which is what a new
+      // workspace gets, and nothing on Friday so one day shows empty.
+      workMins: weekday === 5 ? 0 : 420,
+      breakMins: weekday === 5 ? 0 : 60,
+      blockedMins,
+    }),
+  };
+}
+
 /** Who the demo pretends you are. */
 export const DEMO_NAME = "Hannah";
 
@@ -178,21 +203,31 @@ export function demoDashboard(now: Date): Dashboard {
     greeting: DEMO_NAME,
     now,
     week: [
-      { date: dayOf(0), focus: "Client work", plannedMins: 330, tasks: [
-        { id: "w1", title: "Finalise homepage designs", project: "Forma website" },
-        { id: "w2", title: "Second pass on the hero", project: "Forma website" },
-      ] },
-      { date: dayOf(1), focus: "Development", plannedMins: 240, tasks: [
-        { id: "w3", title: "Build responsive navigation", project: "Orbit app" },
-      ] },
-      { date: dayOf(2), focus: "Client work", plannedMins: 270, tasks: [
-        { id: "w4", title: "Offline sync edge cases", project: "Orbit app" },
-      ] },
-      { date: dayOf(3), focus: "Admin", plannedMins: 120, tasks: [
-        { id: "w5", title: "Send handoff documentation", project: "Luma identity" },
-        { id: "w6", title: "Send revised quote for phase 2", project: null },
-      ] },
-      { date: dayOf(4), focus: null, plannedMins: 0, tasks: [] },
+      // Monday: comfortable. Tuesday: tight. Wednesday: over, with
+      // more due than the card can show. Friday: nothing. One of each,
+      // because a planner only ever gets looked at on the bad days.
+      demoDay(dayOf(0), 1, 150, [
+        // Blocked out on the calendar, so its estimate is already
+        // counted: the day is 2h30 of blocks plus 1h30 of hero work.
+        ["w1", "Finalise homepage designs", "Forma website", 120, true],
+        ["w2", "Second pass on the hero", "Forma website", 90],
+      ]),
+      demoDay(dayOf(1), 2, 30, [
+        ["w3", "Build responsive navigation", "Orbit app", 180],
+      ]),
+      demoDay(dayOf(2), 3, 270, [
+        ["w4", "Offline sync edge cases", "Orbit app", 150],
+        ["w5", "Conflict resolution", "Orbit app", 120],
+        ["w6", "Review the sync spec", "Orbit app", 60],
+        ["w7", "Reply to Noah", "Orbit app", 20],
+        ["w8", "Update the estimate", "Orbit app", 30],
+        ["w9", "Invoice for milestone two", null, 20],
+      ]),
+      demoDay(dayOf(3), 4, 60, [
+        ["w10", "Send handoff documentation", "Luma identity", 60],
+        ["w11", "Send revised quote for phase 2", null, null],
+      ]),
+      demoDay(dayOf(4), 5, 0, []),
     ],
     projects: [
       { id: "demo-forma", client: "Forma", name: "Website redesign", stage: "Design",

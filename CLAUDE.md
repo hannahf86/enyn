@@ -24,7 +24,7 @@ Next.js 16 (App Router, **Cache Components on**) · Supabase (Postgres +
 Auth, cookie sessions via `@supabase/ssr`) · Tailwind 4 · dnd-kit ·
 TypeScript. No `src/` — `app/` is at the root.
 
-## The four things to understand first
+## The five things to understand first
 
 **1. The security boundary is the database.** Every row carries a
 `workspace_id`, and the policies in `supabase/schema.sql` decide what
@@ -51,11 +51,25 @@ boundary rather than awaiting them in the page body, and call
 `await connection()` before reading the clock. Read
 `node_modules/next/dist/docs/` before reaching for an API from memory.
 
-**4. Nothing is written yet.** Every screen reads. The only write in the
-app is the dashboard card order, and it has never run against a real
-database. When that changes, the rule from the old portal still holds:
-the form is never the boundary, and authorship comes from the session,
-never the request.
+**4. The schedule is computed, never arranged.** Nobody drags anything.
+`lib/plan.ts` takes the tasks and the working week and decides where
+every task goes: a task lands on the day it is due, on a day that does
+its kind of work, and moves to the next day that will take it when that
+one is full. Five tasks is the most a day takes. The rules are in the
+header comment of that file, each one with a reason, and each one has a
+test that fails if you change it by accident.
+
+The thing to hold onto: **it is allowed to move work, and never allowed
+to do it quietly.** Every task that did not land on its due date carries
+`moved`, every one that landed after it carries `late`, and anything the
+week cannot hold comes back in `unplaced` for the card to name. A
+planner that silently drops the sixth task is how you miss a deadline
+while looking at a tidy week.
+
+**5. Almost nothing is written yet.** Settings writes; everything else
+reads. Those 7 decorative "+" buttons do nothing on purpose. When that
+changes, the rule from the old portal still holds: the form is never the
+boundary, and authorship comes from the session, never the request.
 
 ## Conventions worth keeping
 

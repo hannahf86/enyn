@@ -286,11 +286,35 @@ test("isWithin answers for both kinds", () => {
   assert.equal(isWithin("ws-1/studio/a.pdf", "ws-1", "proj-9"), false);
 });
 
-// --- What fits in a day ----------------------------------------------
-import { planDay, dayCapacity, loadRatio, MAX_PER_DAY } from "../lib/plan.ts";
+// --- Where the week's work goes --------------------------------------
+import { planWeek, dayCapacity, loadRatio, MAX_PER_DAY } from "../lib/plan.ts";
 
-const task = (id, mins, booked = false) =>
-  ({ id, title: id, project: null, estimateMins: mins, booked });
+/** Monday to Friday. Area per day, so a task can be sent to the wrong one. */
+const week = (areas, { work = 420, brk = 60, blocked = [0, 0, 0, 0, 0] } = {}) =>
+  areas.map((areaKey, i) => ({
+    date: `2026-01-0${5 + i}`,       // Mon 5 Jan 2026 to Fri 9 Jan
+    areaKey,
+    areaName: areaKey,
+    workMins: Array.isArray(work) ? work[i] : work,
+    breakMins: Array.isArray(brk) ? brk[i] : brk,
+    blockedMins: blocked[i],
+  }));
+
+const DAY = (i) => `2026-01-0${5 + i}`;
+const ANY = ["design", "design", "development", "development", "admin"];
+
+const task = (id, mins, { due = 0, area = null, bookedOn = null, order = 0 } = {}) =>
+  ({ id, title: id, project: null, estimateMins: mins, dueDate: DAY(due),
+     areaKey: area, bookedOn: bookedOn === null ? null : DAY(bookedOn),
+     orderIndex: order });
+
+/** The day a task ended up on, by id. */
+const whereIs = (plan, id) => {
+  const i = plan.days.findIndex((d) => d.placed.some((t) => t.id === id));
+  return i === -1 ? null : i;
+};
+const find = (plan, id) =>
+  plan.days.flatMap((d) => d.placed).find((t) => t.id === id);
 
 test("a day is its hours minus its breaks", () => {
   assert.equal(dayCapacity(420, 60), 360);
@@ -299,77 +323,182 @@ test("a day is its hours minus its breaks", () => {
   assert.equal(dayCapacity(60, 120), 0);
 });
 
-test("five tasks is the most a day shows, and the rest are not hidden", () => {
-  const tasks = Array.from({ length: 7 }, (_, i) => task(`t${i}`, 30));
-  const plan = planDay({ tasks, workMins: 480, breakMins: 60 });
-  assert.equal(plan.placed.length, MAX_PER_DAY);
-  assert.equal(plan.overflow.length, 2);
-  assert.deepEqual(plan.overflow.map((t) => t.id), ["t5", "t6"]);
+test("a task lands on the day it is due", () => {
+  const plan = planWeek({ days: week(ANY), tasks: [task("a", 60, { due: 2 })] });
+  assert.equal(whereIs(plan, "a"), 2);
+  assert.equal(find(plan, "a").moved, false);
+  assert.equal(find(plan, "a").late, false);
+  assert.equal(plan.days[2].committedMins, 60);
 });
 
-test("the overflow still counts against the day", () => {
-  // Seven half-hour tasks is three and a half hours of work whether or
-  // not the card can draw them all.
-  const tasks = Array.from({ length: 7 }, (_, i) => task(`t${i}`, 30));
-  const plan = planDay({ tasks, workMins: 420, breakMins: 60 });
-  assert.equal(plan.committedMins, 210);
+test("a design task goes to a design day, not the day it is due", () => {
+  // Due Wednesday, which is for development. Monday and Tuesday are
+  // the design days, and there is nothing after Wednesday that does
+  // design, so it goes back to Tuesday rather than nowhere.
+  const plan = planWeek({
+    days: week(ANY), tasks: [task("a", 60, { due: 2, area: "design" })],
+  });
+  assert.equal(whereIs(plan, "a"), 1);
+  assert.equal(find(plan, "a").moved, true);
+  assert.equal(find(plan, "a").late, false, "earlier is not late");
+});
+
+test("a full day sends the next task to the next day, and it says it is late", () => {
+  const plan = planWeek({
+    days: week(ANY),
+    // Six hours is the whole day. The second one cannot fit beside it.
+    tasks: [task("a", 360, { due: 0, order: 1 }), task("b", 120, { due: 0, order: 2 })],
+  });
+  assert.equal(whereIs(plan, "a"), 0);
+  assert.equal(whereIs(plan, "b"), 1);
+  assert.equal(find(plan, "b").late, true);
+  assert.equal(find(plan, "b").moved, true);
+});
+
+test("five tasks is the most a day takes", () => {
+  const plan = planWeek({
+    days: week(ANY),
+    tasks: Array.from({ length: 7 }, (_, i) => task(`t${i}`, 10, { due: 0, order: i })),
+  });
+  assert.equal(plan.days[0].placed.length, MAX_PER_DAY);
+  assert.equal(plan.days[0].full, true);
+  // The other two moved rather than vanished.
+  assert.equal(plan.days[1].placed.length, 2);
+  assert.equal(plan.unplaced.length, 0);
+});
+
+test("the soonest deadline gets the slot", () => {
+  // Both want Monday; only one fits. The one due Monday keeps it and
+  // the one due Friday is the one that moves.
+  const plan = planWeek({
+    days: week(ANY),
+    tasks: [task("friday", 300, { due: 4 }), task("monday", 300, { due: 0 })],
+  });
+  assert.equal(whereIs(plan, "monday"), 0);
+  assert.notEqual(whereIs(plan, "friday"), 0);
+});
+
+test("a task the week cannot hold is named, not dropped", () => {
+  // One development day, already full. Nothing else does development.
+  const plan = planWeek({
+    days: week(["design", "design", "development", "design", "design"]),
+    tasks: [
+      task("fits", 360, { due: 2, area: "development", order: 1 }),
+      task("does not", 120, { due: 2, area: "development", order: 2 }),
+    ],
+  });
+  assert.equal(whereIs(plan, "fits"), 2);
+  assert.equal(plan.unplaced.length, 1);
+  assert.equal(plan.unplaced[0].id, "does not");
+});
+
+test("a task longer than a whole day still lands somewhere", () => {
+  // Nine hours against a six-hour day. Calling it unplaceable would be
+  // a lie about work that plainly exists, so it lands and the day says
+  // it is over.
+  const plan = planWeek({ days: week(ANY), tasks: [task("a", 540, { due: 0 })] });
+  assert.equal(whereIs(plan, "a"), 0);
+  assert.equal(plan.days[0].over, true);
+  assert.equal(plan.days[0].freeMins, -180);
+});
+
+test("a day with no working hours takes nothing", () => {
+  const plan = planWeek({
+    days: week(ANY, { work: [0, 420, 420, 420, 420] }),
+    tasks: [task("a", 60, { due: 0 })],
+  });
+  assert.equal(whereIs(plan, "a"), 1, "it moves to the next working day");
+  assert.equal(plan.days[0].placed.length, 0);
 });
 
 test("calendar blocks eat the day too", () => {
-  const plan = planDay({
-    tasks: [task("a", 60)], workMins: 420, breakMins: 60, blockedMins: 180,
+  const plan = planWeek({
+    days: week(ANY, { blocked: [180, 0, 0, 0, 0] }),
+    tasks: [task("a", 60, { due: 0 })],
   });
-  assert.equal(plan.committedMins, 240);
-  assert.equal(plan.freeMins, 120);
-  assert.equal(plan.over, false);
+  assert.equal(plan.days[0].committedMins, 240);
+  assert.equal(plan.days[0].freeMins, 120);
+  assert.equal(plan.days[0].over, false);
 });
 
 test("a task already on the calendar is not counted twice", () => {
   // Three hours blocked out for the very task being counted. The day
   // is three hours committed, not six.
-  const plan = planDay({
-    tasks: [task("a", 180, true)], workMins: 420, breakMins: 60, blockedMins: 180,
+  const plan = planWeek({
+    days: week(ANY, { blocked: [180, 0, 0, 0, 0] }),
+    tasks: [task("a", 180, { due: 0, bookedOn: 0 })],
   });
-  assert.equal(plan.committedMins, 180);
-  assert.equal(plan.over, false);
-  assert.equal(plan.placed.length, 1, "and it still shows on the day");
+  assert.equal(plan.days[0].committedMins, 180);
+  assert.equal(plan.days[0].over, false);
+  assert.equal(plan.days[0].placed.length, 1, "and it still shows on the day");
+  assert.equal(find(plan, "a").booked, true);
+});
+
+test("a booked task stays on the day it is booked, wrong area or not", () => {
+  // The hour is in the calendar. Arguing with it would only make the
+  // plan wrong about a day that is already spoken for.
+  const plan = planWeek({
+    days: week(ANY, { blocked: [0, 0, 120, 0, 0] }),
+    tasks: [task("a", 120, { due: 0, area: "design", bookedOn: 2 })],
+  });
+  assert.equal(whereIs(plan, "a"), 2);
+  assert.equal(find(plan, "a").late, false, "a booked hour is not a late task");
 });
 
 test("a booked task with no estimate is not a missing estimate", () => {
-  const plan = planDay({
-    tasks: [task("a", null, true)], workMins: 420, breakMins: 60, blockedMins: 60,
+  const plan = planWeek({
+    days: week(ANY, { blocked: [60, 0, 0, 0, 0] }),
+    tasks: [task("a", null, { due: 0, bookedOn: 0 })],
   });
-  assert.equal(plan.unestimated, 0);
-});
-
-test("a day that does not fit says so", () => {
-  const plan = planDay({
-    tasks: [task("a", 240), task("b", 240)], workMins: 420, breakMins: 60,
-  });
-  assert.equal(plan.over, true);
-  assert.equal(plan.freeMins, -120);
+  assert.equal(plan.days[0].unestimated, 0);
 });
 
 test("a task with no estimate counts as nothing and is flagged", () => {
-  const plan = planDay({
-    tasks: [task("a", null), task("b", 60)], workMins: 420, breakMins: 60,
+  const plan = planWeek({
+    days: week(ANY),
+    tasks: [task("a", null, { due: 0, order: 1 }), task("b", 60, { due: 0, order: 2 })],
   });
-  assert.equal(plan.committedMins, 60);
-  assert.equal(plan.unestimated, 1);
-  assert.equal(plan.over, false, "an unknown is not an overrun");
+  assert.equal(plan.days[0].committedMins, 60);
+  assert.equal(plan.days[0].unestimated, 1);
+  assert.equal(plan.days[0].over, false, "an unknown is not an overrun");
+  assert.equal(plan.days[0].placed.length, 2, "but it takes a slot all the same");
 });
 
-test("a day you do not work is full the moment anything lands on it", () => {
-  const plan = planDay({ tasks: [task("a", 30)], workMins: 0, breakMins: 0 });
-  assert.equal(plan.capacityMins, 0);
-  assert.equal(plan.over, true);
-  assert.equal(loadRatio(plan), 1);
+test("an overdue task lands on the first day of the week, still late", () => {
+  const plan = planWeek({
+    days: week(ANY),
+    tasks: [{ id: "old", title: "old", project: null, estimateMins: 60,
+              dueDate: "2025-12-30", areaKey: null, bookedOn: null }],
+  });
+  assert.equal(whereIs(plan, "old"), 0);
+  assert.equal(find(plan, "old").late, true);
+});
+
+test("a task with no due date fills a gap and is never late", () => {
+  const plan = planWeek({
+    days: week(ANY),
+    tasks: [{ id: "someday", title: "someday", project: null, estimateMins: 60,
+              dueDate: null, areaKey: null, bookedOn: null }],
+  });
+  assert.equal(whereIs(plan, "someday"), 0);
+  assert.equal(find(plan, "someday").late, false);
+  assert.equal(find(plan, "someday").moved, false);
+});
+
+test("a day you do not work is full the moment anything is booked on it", () => {
+  const plan = planWeek({
+    days: week(ANY, { work: 0, brk: 0, blocked: [30, 0, 0, 0, 0] }),
+    tasks: [],
+  });
+  assert.equal(plan.days[0].capacityMins, 0);
+  assert.equal(plan.days[0].over, true);
+  assert.equal(loadRatio(plan.days[0]), 1);
 });
 
 test("an empty day you do not work is not over", () => {
-  const plan = planDay({ tasks: [], workMins: 0, breakMins: 0 });
-  assert.equal(plan.over, false);
-  assert.equal(loadRatio(plan), 0);
+  const plan = planWeek({ days: week(ANY, { work: 0, brk: 0 }), tasks: [] });
+  assert.equal(plan.days[0].over, false);
+  assert.equal(loadRatio(plan.days[0]), 0);
 });
 
 test("hours typed by a person become minutes a calendar can use", () => {

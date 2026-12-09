@@ -20,7 +20,7 @@ export default function Page() {
 }
 
 async function Panels() {
-  const { live, settings: s, stages, days } = await loadSettings();
+  const { live, settings: s, stages, areas, days } = await loadSettings();
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -97,10 +97,11 @@ async function Panels() {
 
       <Card title="Your working week">
         <p className="text-body text-muted">
-          How long each day is, and how much of it is breaks. The
-          dashboard uses these to work out whether a day can hold what
-          is due on it — so a day set to nothing is a day off, and
-          anything landing on it says so.
+          How long each day is, how much of it is breaks, and what kind
+          of work it is for. The schedule uses these to fill itself in: a
+          design task heads for a design day, and when that day is full
+          it moves to the next one and says so. A day set to nothing is a
+          day off, and a day left open takes whatever is due.
         </p>
         <SettingsForm action={saveWorkingDays}>
           <table className="mt-5 w-full text-body">
@@ -109,6 +110,7 @@ async function Panels() {
                 <th scope="col" className="pb-3 font-normal">Day</th>
                 <th scope="col" className="pb-3 font-normal">Hours</th>
                 <th scope="col" className="pb-3 font-normal">Of which breaks</th>
+                <th scope="col" className="pb-3 font-normal">For</th>
               </tr>
             </thead>
             <tbody>
@@ -129,7 +131,7 @@ async function Panels() {
                       className="w-24 rounded-lg border border-border bg-subtle px-3 py-2 text-body text-text focus:border-control"
                     />
                   </td>
-                  <td className="py-2">
+                  <td className="py-2 pr-4">
                     <input
                       aria-label={`${d.label} breaks, in hours`}
                       name={`break-${d.weekday}`}
@@ -140,6 +142,19 @@ async function Panels() {
                       defaultValue={d.breakMins / 60}
                       className="w-24 rounded-lg border border-border bg-subtle px-3 py-2 text-body text-text focus:border-control"
                     />
+                  </td>
+                  <td className="py-2">
+                    <select
+                      aria-label={`What ${d.label} is for`}
+                      name={`area-${d.weekday}`}
+                      defaultValue={d.areaId ?? ""}
+                      className="w-40 rounded-lg border border-border bg-subtle px-3 py-2 text-body text-text focus:border-control"
+                    >
+                      <option value="">Anything</option>
+                      {areas.map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
                   </td>
                 </tr>
               ))}

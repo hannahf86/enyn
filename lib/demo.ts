@@ -5,8 +5,8 @@ import type { Notebook } from "./notes";
 import type { Plan } from "./social";
 import type { Thread } from "./inbox";
 import type { Project } from "./projects";
-import type { Dashboard } from "./dashboard";
-import { planDay } from "./plan";
+import type { Dashboard, Day } from "./dashboard";
+import { planWeek } from "./plan";
 
 /**
  * Three clients, so there is something to look at.
@@ -165,26 +165,72 @@ export function demoProjects(): Project[] {
 }
 
 /** One day of the demo week, run through the real planner. */
-function demoDay(
-  date: string,
-  weekday: number,
-  blockedMins: number,
-  tasks: [string, string, string | null, number | null, boolean?][],
-) {
-  return {
-    date,
-    weekday,
-    focus: blockedMins ? ["Client work", "Development", "Client work", "Admin", null][weekday - 1] : null,
-    plan: planDay({
-      tasks: tasks.map(([id, title, project, estimateMins, booked]) => ({
-        id, title, project, estimateMins, booked: booked ?? false,
-      })),
+/**
+ * The demo week, planned by the real planner.
+ *
+ * It would be easier to write out which task sits on which day. It
+ * would also be a lie: the signed-out dashboard would show placements
+ * the app does not actually make. So the demo gives the planner the
+ * same things the database gives it — days with an area and an estimate
+ * on every task — and lets it decide.
+ *
+ * Which means the demo is also a test you can see. Wednesday is over
+ * because two development tasks are due on it; the second one lands on
+ * Thursday and says it is late; the sync spec does not fit the week at
+ * all and is named at the bottom of the card rather than dropped.
+ */
+const DEMO_AREAS: [string, string][] = [
+  ["design", "Design"], ["design", "Design"],
+  ["development", "Development"], ["development", "Development"],
+  ["admin", "Admin"],
+];
+
+/** Minutes of calls and deep work already in the calendar, Mon–Fri. */
+const DEMO_BLOCKED = [150, 30, 270, 60, 0];
+
+/** title, project, estimate, area, due (0 = Monday), booked on */
+const DEMO_TASKS: [string, string | null, number | null, string, number, number?][] = [
+  ["Finalise homepage designs", "Forma website", 120, "design", 0, 0],
+  ["Second pass on the hero", "Forma website", 90, "design", 0],
+  ["Hero animation pass", "Forma website", 120, "design", 0],
+  ["Illustration set", "Forma website", 180, "design", 1],
+  ["Brand guidelines tidy-up", "Luma identity", 90, "design", 1],
+  ["Build responsive navigation", "Orbit app", 180, "development", 2],
+  ["Conflict resolution for edits", "Orbit app", 120, "development", 2],
+  ["Offline sync edge cases", "Orbit app", 150, "development", 3],
+  ["Review the sync spec", "Orbit app", 60, "development", 4],
+  ["Send handoff documentation", "Luma identity", 60, "admin", 2],
+  ["Invoice for milestone two", null, 20, "admin", 3],
+  ["Send revised quote for phase 2", null, null, "admin", 4],
+];
+
+function demoWeek(dayOf: (i: number) => string) {
+  const plan = planWeek({
+    days: DEMO_AREAS.map(([areaKey, areaName], i) => ({
+      date: dayOf(i),
+      areaKey,
+      areaName,
       // Seven hours with an hour of breaks, which is what a new
-      // workspace gets, and nothing on Friday so one day shows empty.
-      workMins: weekday === 5 ? 0 : 420,
-      breakMins: weekday === 5 ? 0 : 60,
-      blockedMins,
-    }),
+      // workspace gets.
+      workMins: 420,
+      breakMins: 60,
+      blockedMins: DEMO_BLOCKED[i],
+    })),
+    tasks: DEMO_TASKS.map(([title, project, estimateMins, areaKey, due, bookedOn], i) => ({
+      id: `w${i + 1}`,
+      title,
+      project,
+      estimateMins,
+      areaKey,
+      dueDate: dayOf(due),
+      bookedOn: bookedOn === undefined ? null : dayOf(bookedOn),
+      orderIndex: i,
+    })),
+  });
+
+  return {
+    week: plan.days.map((d, i): Day => ({ ...d, weekday: i + 1, focus: d.areaName })),
+    unplaced: plan.unplaced,
   };
 }
 
@@ -202,33 +248,7 @@ export function demoDashboard(now: Date): Dashboard {
     viewer: null,
     greeting: DEMO_NAME,
     now,
-    week: [
-      // Monday: comfortable. Tuesday: tight. Wednesday: over, with
-      // more due than the card can show. Friday: nothing. One of each,
-      // because a planner only ever gets looked at on the bad days.
-      demoDay(dayOf(0), 1, 150, [
-        // Blocked out on the calendar, so its estimate is already
-        // counted: the day is 2h30 of blocks plus 1h30 of hero work.
-        ["w1", "Finalise homepage designs", "Forma website", 120, true],
-        ["w2", "Second pass on the hero", "Forma website", 90],
-      ]),
-      demoDay(dayOf(1), 2, 30, [
-        ["w3", "Build responsive navigation", "Orbit app", 180],
-      ]),
-      demoDay(dayOf(2), 3, 270, [
-        ["w4", "Offline sync edge cases", "Orbit app", 150],
-        ["w5", "Conflict resolution", "Orbit app", 120],
-        ["w6", "Review the sync spec", "Orbit app", 60],
-        ["w7", "Reply to Noah", "Orbit app", 20],
-        ["w8", "Update the estimate", "Orbit app", 30],
-        ["w9", "Invoice for milestone two", null, 20],
-      ]),
-      demoDay(dayOf(3), 4, 60, [
-        ["w10", "Send handoff documentation", "Luma identity", 60],
-        ["w11", "Send revised quote for phase 2", null, null],
-      ]),
-      demoDay(dayOf(4), 5, 0, []),
-    ],
+    ...demoWeek(dayOf),
     projects: [
       { id: "demo-forma", client: "Forma", name: "Website redesign", stage: "Design",
         waitingOn: [{ id: "t3", title: "Product photography from Mia", days: 9 }] },

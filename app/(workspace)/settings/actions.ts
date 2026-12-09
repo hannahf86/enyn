@@ -101,12 +101,17 @@ export async function saveStages(_prev: Saved | null, form: FormData): Promise<S
 
 
 /**
- * How long each day is, and how much of it is breaks.
+ * How long each day is, how much of it is breaks, and what it is for.
  *
  * The planner reads these to decide whether a day can hold what is due
  * on it, so a number typed here is the difference between "that week
  * is fine" and "Wednesday is two hours over". Breaks are clamped to
  * the day: an hour of lunch in a nought-hour Sunday is not a thing.
+ *
+ * The area is the one that moves work about. Give Monday to design and
+ * every design task heads for Monday, whatever day it is due — which
+ * is the point, and also why the schedule says so on the task when it
+ * has moved one.
  */
 export async function saveWorkingDays(
   _prev: Saved | null,
@@ -116,7 +121,10 @@ export async function saveWorkingDays(
     const weekday = i + 1;
     const work = minutes(form.get(`work-${weekday}`));
     const brk = Math.min(work, minutes(form.get(`break-${weekday}`)));
-    return { weekday, work_mins: work, break_mins: brk };
+    // "" is the open day in the select, which is a real answer and has
+    // to reach the database as null rather than as an empty uuid.
+    const area = String(form.get(`area-${weekday}`) ?? "").trim();
+    return { weekday, work_mins: work, break_mins: brk, area_id: area || null };
   });
 
   const supabase = await client();
@@ -125,7 +133,11 @@ export async function saveWorkingDays(
   for (const row of rows) {
     const { error } = await supabase
       .from("working_days")
-      .update({ work_mins: row.work_mins, break_mins: row.break_mins })
+      .update({
+        work_mins: row.work_mins,
+        break_mins: row.break_mins,
+        area_id: row.area_id,
+      })
       .eq("weekday", row.weekday);
     if (error) return { ok: false, message: error.message };
   }

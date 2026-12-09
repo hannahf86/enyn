@@ -4,15 +4,20 @@ import { db } from "./supabase/server";
 import { getViewer, type Viewer } from "./session";
 import { demoDashboard } from "./demo";
 import { addDays, isoDate, londonWeekday, weekRange } from "./dates";
-import { planDay, type DayPlan, type PlannableTask } from "./plan";
+import { planWeek, type PlannableTask, type PlannedDay } from "./plan";
 
-export type Day = {
-  date: string;
+/**
+ * A day of the horizon with its work on it.
+ *
+ * Everything about what fits comes from `planWeek` — see lib/plan.ts,
+ * which is where the rules live. This adds only the two things the card
+ * needs that the planner has no business knowing: which weekday it is,
+ * and a word for what the day is about.
+ */
+export type Day = PlannedDay & {
   weekday: number;
-  /** What this day is mostly about. One word, from the work on it. */
+  /** What this day is for: its area, or failing that, the work on it. */
   focus: string | null;
-  /** What fits, what does not, and how full it is. See lib/plan.ts. */
-  plan: DayPlan;
 };
 
 export type ProjectLine = {
@@ -47,6 +52,8 @@ export type Dashboard = {
   greeting: string;
   now: Date;
   week: Day[];
+  /** Due this week and nothing in it can hold them. Never silent. */
+  unplaced: PlannableTask[];
   projects: ProjectLine[];
   money: { incoming: Incoming[]; outgoings: Outgoing[]; inTotal: number; outTotal: number };
   posts: PostLine[];
@@ -85,7 +92,7 @@ export async function loadDashboard(): Promise<Dashboard> {
       supabase.from("time_blocks").select("id, kind, task_id, starts_at, ends_at")
         .gte("starts_at", week.from.toISOString()).lt("starts_at", week.to.toISOString()),
       supabase.from("tasks")
-        .select("id, title, due_date, status, blocked_at, estimate_mins, order_index, project_id, projects(name)")
+        .select("id, title, due_date, status, blocked_at, estimate_mins, order_index, project_id, projects(name), areas(key)")
         .is("completed_at", null)
         .order("due_date", { nullsFirst: false }).order("order_index"),
       supabase.from("projects")
@@ -104,7 +111,7 @@ export async function loadDashboard(): Promise<Dashboard> {
         .is("closed_at", null).order("last_message_at", { ascending: false }).limit(5),
       supabase.from("messages").select("conversation_id, body, author, read_by_owner_at")
         .order("created_at"),
-      supabase.from("working_days").select("weekday, work_mins, break_mins"),
+      supabase.from("working_days").select("weekday, work_mins, break_mins, areas(key, name)"),
     ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -112,50 +119,84 @@ export async function loadDashboard(): Promise<Dashboard> {
   const blockRows = (blocks.data ?? []) as any[];
   const messageRows = (messages.data ?? []) as any[];
 
+  // --- The week ------------------------------------------------------
+  // Planned in one pass, not day by day: a task that will not fit
+  // Tuesday has to be able to land on Wednesday, and a loop over days
+  // in isolation can only ever drop it.
+  const blocksOn = (key: string) => blockRows
+    .filter((b) => isoDate(new Date(b.starts_at)) === key);
+
+  const weekDays = days.map((d) => {
+    const key = isoDate(d);
+    const weekday = londonWeekday(d);
+    const row = ((workingDays.data ?? []) as any[])
+      .find((w) => w.weekday === weekday) ?? { work_mins: 0, break_mins: 0, areas: null };
+
+    const mine = blocksOn(key);
+    const byKind = new Map<string, number>();
+    for (const b of mine) {
+      const mins = (Date.parse(b.ends_at) - Date.parse(b.starts_at)) / 60000;
+      byKind.set(b.kind, (byKind.get(b.kind) ?? 0) + mins);
+    }
+    const top = [...byKind.entries()].sort((a, b) => b[1] - a[1])[0];
+
+    return {
+      weekday,
+      topKind: top ? top[0] : null,
+      day: {
+        date: key,
+        areaKey: row.areas?.key ?? null,
+        areaName: row.areas?.name ?? null,
+        workMins: row.work_mins,
+        breakMins: row.break_mins,
+        blockedMins: [...byKind.values()].reduce((n, m) => n + m, 0),
+      },
+    };
+  });
+
+  // Where a task already has an hour in the calendar. That pins it to
+  // the day, and tells the planner not to count its estimate twice.
+  const bookedOn = new Map<string, string>();
+  for (const b of blockRows) {
+    if (b.task_id) bookedOn.set(b.task_id, isoDate(new Date(b.starts_at)));
+  }
+
+  // Blocked tasks are left out: you cannot do them, so counting them
+  // against your day would make it look full of work you are not
+  // allowed to start. So is anything with no due date — it has no day
+  // to appear on, and crowding the week with work you never promised
+  // for a date is how a schedule stops being believable.
+  const horizonEnd = isoDate(addDays(week.from, days.length - 1));
+  const plannable: PlannableTask[] = taskRows
+    .filter((t) => t.status !== "blocked" && t.due_date && t.due_date <= horizonEnd)
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      project: t.projects?.name ?? null,
+      estimateMins: t.estimate_mins ?? null,
+      dueDate: t.due_date,
+      areaKey: t.areas?.key ?? null,
+      bookedOn: bookedOn.get(t.id) ?? null,
+      orderIndex: t.order_index ?? 0,
+    }));
+
+  const plan = planWeek({ tasks: plannable, days: weekDays.map((w) => w.day) });
+
   return {
     viewer,
     greeting: firstName(viewer.displayName, viewer.email),
     now,
-    week: days.map((d): Day => {
-      const key = isoDate(d);
-      const weekday = londonWeekday(d);
-      const hours = ((workingDays.data ?? []) as any[])
-        .find((w) => w.weekday === weekday) ?? { work_mins: 0, break_mins: 0 };
-
-      const mine = blockRows.filter((b) => isoDate(new Date(b.starts_at)) === key);
-      const byKind = new Map<string, number>();
-      for (const b of mine) {
-        const mins = (Date.parse(b.ends_at) - Date.parse(b.starts_at)) / 60000;
-        byKind.set(b.kind, (byKind.get(b.kind) ?? 0) + mins);
-      }
-      const top = [...byKind.entries()].sort((a, b) => b[1] - a[1])[0];
-
-      // Everything due that day, in the order it would be done.
-      // Blocked tasks are left out: you cannot do them, so counting
-      // them against your day would make it look full of work you are
-      // not allowed to start.
-      const booked = new Set(mine.map((b) => b.task_id).filter(Boolean));
-      const due: PlannableTask[] = taskRows
-        .filter((t) => t.due_date === key && t.status !== "blocked")
-        .map((t) => ({
-          id: t.id, title: t.title,
-          project: t.projects?.name ?? null,
-          estimateMins: t.estimate_mins ?? null,
-          booked: booked.has(t.id),
-        }));
-
-      return {
-        date: key,
-        weekday,
-        focus: top ? (FOCUS[top[0]] ?? top[0]) : null,
-        plan: planDay({
-          tasks: due,
-          workMins: hours.work_mins,
-          breakMins: hours.break_mins,
-          blockedMins: [...byKind.values()].reduce((n, m) => n + m, 0),
-        }),
-      };
-    }),
+    week: plan.days.map((d, i): Day => ({
+      ...d,
+      weekday: weekDays[i].weekday,
+      // The day's area is what it is *for*, which beats guessing from
+      // whatever happens to be booked on it.
+      focus: d.areaName
+        ?? (weekDays[i].topKind
+          ? (FOCUS[weekDays[i].topKind!] ?? weekDays[i].topKind)
+          : null),
+    })),
+    unplaced: plan.unplaced,
     projects: ((projects.data ?? []) as any[]).map((p): ProjectLine => ({
       id: p.id,
       client: p.clients?.name ?? "—",

@@ -27,6 +27,24 @@
 create extension if not exists pgcrypto;
 
 -- ============================================================
+-- 0. BRINGING AN OLDER DATABASE FORWARD
+-- ============================================================
+-- This file was edited in place while no database existed. One does
+-- now, so from here it also has to be able to upgrade itself: a
+-- `create table if not exists` does nothing to a table that is already
+-- there, and a column added above would never appear.
+--
+-- Renames go first, before the creates below would make an empty table
+-- alongside the one with the rows in it. Column additions go at the
+-- end, once every table exists either way.
+--
+-- When the first real client data lands, this stops being enough and
+-- numbered migrations start. Until then, one file that can be run
+-- against anything.
+
+alter table if exists project_files rename to files;
+
+-- ============================================================
 -- 1. WHO
 -- ============================================================
 
@@ -202,6 +220,24 @@ alter table clients alter column workspace_id set default public.auth_workspace_
 --       with a constraint error naming the wrong problem. Found by
 --       deleting a seeded project; test/tenancy.sql covers it now.
 
+-- The kind of work a thing is, above projects and goals both.
+--
+-- Design, Development, Admin. Rows rather than an enum because they
+-- are yours to rename, and because a working day points at one: a
+-- Monday that is a design day is a row referencing a row, not a string
+-- matched against a string.
+create table if not exists areas (
+  id           uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
+  key          text not null,
+  name         text not null,
+  order_index  int not null default 0,
+  created_at   timestamptz not null default now(),
+
+  unique (workspace_id, id),
+  unique (workspace_id, key)
+);
+
 -- The four stages across the top of a project. Fixed in the UI, rows here,
 -- so renaming "build" to "development" is an edit rather than a migration.
 -- `key` is what code matches on; `name` is what the screen shows, and only
@@ -222,6 +258,10 @@ create table if not exists projects (
   id           uuid primary key default gen_random_uuid(),
   workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
   client_id    uuid not null,
+  -- Which kind of work this is. Tasks inherit it unless they say
+  -- otherwise, because a task on a website build is design work
+  -- without anybody having to tell it so.
+  area_id      uuid,
   name         text not null,
   summary      text,
   -- A fixed-scope build ends; a retainer does not, and bills monthly for an
@@ -245,7 +285,9 @@ create table if not exists projects (
   constraint projects_client_fk
     foreign key (workspace_id, client_id) references clients (workspace_id, id) on delete cascade,
   constraint projects_stage_fk
-    foreign key (workspace_id, stage_id) references stages (workspace_id, id) on delete set null (stage_id)
+    foreign key (workspace_id, stage_id) references stages (workspace_id, id) on delete set null (stage_id),
+  constraint projects_area_fk
+    foreign key (workspace_id, area_id) references areas (workspace_id, id) on delete set null (area_id)
 );
 
 create index if not exists projects_client_idx on projects (client_id);
@@ -292,9 +334,10 @@ create table if not exists tasks (
   -- common state in freelance work and the one nothing else shows you.
   status       text not null default 'not_started'
                  check (status in ('not_started', 'scheduled', 'in_progress', 'blocked', 'complete')),
-  -- What kind of work, which is what the calendar colours by.
-  kind         text not null default 'client'
-                 check (kind in ('client', 'development', 'admin')),
+  -- Which kind of work, and so which days it can be done on. Null
+  -- means "take it from the project"; a task with neither can be done
+  -- on any working day.
+  area_id      uuid,
   -- How long you think it will take. Null means you have not said,
   -- which the planner shows rather than guesses at: a day that looks
   -- half empty because three tasks have no estimate is worse than a
@@ -319,7 +362,9 @@ create table if not exists tasks (
   constraint tasks_project_fk
     foreign key (workspace_id, project_id) references projects (workspace_id, id) on delete cascade,
   constraint tasks_milestone_fk
-    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null (milestone_id)
+    foreign key (workspace_id, milestone_id) references milestones (workspace_id, id) on delete set null (milestone_id),
+  constraint tasks_area_fk
+    foreign key (workspace_id, area_id) references areas (workspace_id, id) on delete set null (area_id)
 );
 
 create index if not exists tasks_due_idx     on tasks (workspace_id, due_date) where completed_at is null;
@@ -502,6 +547,9 @@ create index if not exists notes_project_idx on notes (project_id, created_at de
 create table if not exists goals (
   id           uuid primary key default gen_random_uuid(),
   workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
+  -- Learning belongs to a discipline: you are getting better at design
+  -- or at building, and the hours come out of those days.
+  area_id      uuid,
   title        text not null,
   detail       text,
   target_hours numeric(6, 2) not null check (target_hours > 0),
@@ -512,7 +560,9 @@ create table if not exists goals (
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now(),
 
-  unique (workspace_id, id)
+  unique (workspace_id, id),
+  constraint goals_area_fk
+    foreign key (workspace_id, area_id) references areas (workspace_id, id) on delete set null (area_id)
 );
 
 -- Added after goals exists, because blocks and entries are declared first
@@ -544,11 +594,17 @@ create table if not exists working_days (
   -- Taken out of it. Lunch, the walk, the staring out of the window
   -- that is actually how the hard problem gets solved.
   break_mins   int not null default 0 check (break_mins between 0 and 1440),
+  -- What this day is for. Null means it takes anything, which is also
+  -- what makes the planner able to place work that belongs nowhere in
+  -- particular.
+  area_id      uuid,
 
   unique (workspace_id, id),
   unique (workspace_id, weekday),
   -- A day cannot be more break than day.
-  constraint breaks_fit check (break_mins <= work_mins)
+  constraint breaks_fit check (break_mins <= work_mins),
+  constraint working_days_area_fk
+    foreign key (workspace_id, area_id) references areas (workspace_id, id) on delete set null (area_id)
 );
 
 -- ============================================================
@@ -814,6 +870,99 @@ create table if not exists expenses (
 create index if not exists expenses_when_idx on expenses (workspace_id, spent_on desc);
 
 -- ============================================================
+-- 8b. COLUMNS ADDED AFTER A DATABASE ALREADY EXISTED
+-- ============================================================
+-- See section 0. Every one of these is also declared inline above, so
+-- a new database never reaches this block with anything to do.
+
+alter table clients       add column if not exists logo_url text;
+alter table memberships   add column if not exists display_name text;
+alter table tasks         add column if not exists estimate_mins int;
+alter table tasks         add column if not exists area_id uuid;
+alter table projects      add column if not exists area_id uuid;
+alter table goals         add column if not exists area_id uuid;
+alter table working_days  add column if not exists area_id uuid;
+alter table files         add column if not exists expires_on date;
+alter table files         add column if not exists updated_at timestamptz not null default now();
+
+-- A file no longer has to belong to a project: null means it is the
+-- studio's own. On a database created before that was true the column
+-- is still NOT NULL.
+alter table files alter column project_id drop not null;
+
+-- tasks.kind is superseded by area_id and left alone deliberately: it
+-- is NOT NULL with a default on older databases, so inserts that
+-- ignore it still work, and dropping a column from a block that runs
+-- on every re-run is a way to lose something you meant to keep.
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'tasks_area_fk') then
+    alter table tasks add constraint tasks_area_fk
+      foreign key (workspace_id, area_id) references areas (workspace_id, id)
+      on delete set null (area_id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'projects_area_fk') then
+    alter table projects add constraint projects_area_fk
+      foreign key (workspace_id, area_id) references areas (workspace_id, id)
+      on delete set null (area_id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'goals_area_fk') then
+    alter table goals add constraint goals_area_fk
+      foreign key (workspace_id, area_id) references areas (workspace_id, id)
+      on delete set null (area_id);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'working_days_area_fk') then
+    alter table working_days add constraint working_days_area_fk
+      foreign key (workspace_id, area_id) references areas (workspace_id, id)
+      on delete set null (area_id);
+  end if;
+end $$;
+
+-- Give an existing workspace the areas and the week it was created
+-- without, so a database that predates them is not left with a
+-- planner that has nothing to plan against.
+do $$
+declare w record;
+begin
+  for w in select id from workspaces loop
+    insert into areas (workspace_id, key, name, order_index)
+    select w.id, a.key, a.name, a.ord
+    from (values ('design', 'Design', 1), ('development', 'Development', 2),
+                 ('admin', 'Admin', 3)) as a(key, name, ord)
+    on conflict (workspace_id, key) do nothing;
+
+    insert into working_days (workspace_id, weekday, work_mins, break_mins, area_id)
+    select w.id, d.n, d.work, d.brk,
+           (select id from areas a where a.workspace_id = w.id and a.key = d.area)
+    from (values (1, 420, 60, 'design'), (2, 420, 60, 'design'),
+                 (3, 420, 60, 'development'), (4, 420, 60, 'development'),
+                 (5, 420, 60, 'admin'), (6, 0, 0, null), (7, 0, 0, null))
+         as d(n, work, brk, area)
+    on conflict (workspace_id, weekday) do nothing;
+
+    -- The insert above does nothing for a workspace whose days already
+    -- exist, which leaves every one of them set to "anything" and the
+    -- areas doing no work at all. So give the default week to a
+    -- workspace that has never assigned one — and only then, because
+    -- overwriting a week somebody chose, on every re-run of this file,
+    -- would be the worse of the two mistakes by a long way.
+    if not exists (
+      select 1 from working_days d
+      where d.workspace_id = w.id and d.area_id is not null
+    ) then
+      update working_days d set area_id = (
+        select a.id from areas a
+        where a.workspace_id = w.id
+          and a.key = (array['design', 'design', 'development',
+                             'development', 'admin'])[d.weekday]
+      )
+      where d.workspace_id = w.id and d.weekday between 1 and 5;
+    end if;
+  end loop;
+end $$;
+
+-- ============================================================
 -- 9. THE BOUNDARY
 -- ============================================================
 
@@ -880,7 +1029,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'clients', 'stages', 'projects', 'milestones', 'tasks', 'files',
+    'clients', 'areas', 'stages', 'projects', 'milestones', 'tasks', 'files',
     'time_blocks', 'time_entries', 'notes', 'goals',
     'social_accounts', 'social_posts', 'conversations', 'messages',
     'working_days',
@@ -969,13 +1118,24 @@ begin
   select new_ws, p.name, p.ord
   from (values ('LinkedIn', 1), ('Instagram', 2), ('Bluesky', 3)) as p(name, ord);
 
+  insert into areas (workspace_id, key, name, order_index)
+  select new_ws, a.key, a.name, a.ord
+  from (values ('design', 'Design', 1),
+               ('development', 'Development', 2),
+               ('admin', 'Admin', 3)) as a(key, name, ord)
+  on conflict (workspace_id, key) do nothing;
+
   -- Seven hours with an hour of breaks in it, Monday to Friday, and
-  -- nothing at the weekend. A guess, but a defensible one, and every
-  -- number is yours to change in Settings.
-  insert into working_days (workspace_id, weekday, work_mins, break_mins)
-  select new_ws, d.n, d.work, d.brk
-  from (values (1, 420, 60), (2, 420, 60), (3, 420, 60), (4, 420, 60),
-               (5, 420, 60), (6, 0, 0), (7, 0, 0)) as d(n, work, brk)
+  -- nothing at the weekend. Design early in the week, building in the
+  -- middle, admin on Friday — a guess, and every part of it is yours
+  -- to change in Settings.
+  insert into working_days (workspace_id, weekday, work_mins, break_mins, area_id)
+  select new_ws, d.n, d.work, d.brk,
+         (select id from areas a where a.workspace_id = new_ws and a.key = d.area)
+  from (values (1, 420, 60, 'design'), (2, 420, 60, 'design'),
+               (3, 420, 60, 'development'), (4, 420, 60, 'development'),
+               (5, 420, 60, 'admin'), (6, 0, 0, null), (7, 0, 0, null))
+       as d(n, work, brk, area)
   on conflict (workspace_id, weekday) do nothing;
 
   return new_ws;
@@ -1102,6 +1262,18 @@ select 'every workspace has its four stages',
          select 1 from workspaces w
          where (select count(*) from stages s where s.workspace_id = w.id) <> 4
        ) then 'ok' else 'a workspace is missing stages' end
+union all
+select 'every workspace has its three areas',
+       case when not exists (
+         select 1 from workspaces w
+         where (select count(*) from areas a where a.workspace_id = w.id) = 0
+       ) then 'ok' else 'a workspace has no areas — the planner has nothing to sort by' end
+union all
+select 'every workspace has a seven-day week',
+       case when not exists (
+         select 1 from workspaces w
+         where (select count(*) from working_days d where d.workspace_id = w.id) <> 7
+       ) then 'ok' else 'a workspace is missing working days — the schedule will read as all days off' end
 union all
 select 'RLS forced on every public table',
        case when not exists (

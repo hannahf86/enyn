@@ -27,12 +27,28 @@ export type Settings = {
 
 export type Stage = { id: string; key: string; name: string };
 
+export type Area = { id: string; key: string; name: string };
+
 export type WorkingDay = {
   weekday: number;
   label: string;
   workMins: number;
   breakMins: number;
+  /**
+   * The kind of work this day is for, or null for any.
+   *
+   * This is the setting the schedule is built on: a design task goes
+   * to a design day. A day left open takes whatever is due.
+   */
+  areaId: string | null;
 };
+
+/** What a new workspace gets, so the signed-out form is not empty. */
+const DEMO_AREAS: Area[] = [
+  { id: "a1", key: "design", name: "Design" },
+  { id: "a2", key: "development", name: "Development" },
+  { id: "a3", key: "admin", name: "Admin" },
+];
 
 export const WEEKDAY_NAMES = [
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
@@ -44,6 +60,7 @@ export type SettingsPage = {
   workspaceName: string;
   settings: Settings;
   stages: Stage[];
+  areas: Area[];
   days: WorkingDay[];
 };
 
@@ -81,20 +98,24 @@ export async function loadSettings(): Promise<SettingsPage> {
         { id: "s3", key: "build", name: "Build" },
         { id: "s4", key: "handover", name: "Handover" },
       ],
+      areas: DEMO_AREAS,
       days: WEEKDAY_NAMES.map((label, i) => ({
         weekday: i + 1,
         label,
         workMins: i < 5 ? 420 : 0,
         breakMins: i < 5 ? 60 : 0,
+        areaId: DEMO_AREAS[[0, 0, 1, 1, 2, -1, -1][i]]?.id ?? null,
       })),
     };
   }
 
   const supabase = await db();
-  const [settings, stages, days] = await Promise.all([
+  const [settings, stages, areas, days] = await Promise.all([
     supabase.from("workspace_settings").select("*").maybeSingle(),
     supabase.from("stages").select("id, key, name").order("order_index"),
-    supabase.from("working_days").select("weekday, work_mins, break_mins").order("weekday"),
+    supabase.from("areas").select("id, key, name").order("order_index"),
+    supabase.from("working_days").select("weekday, work_mins, break_mins, area_id")
+      .order("weekday"),
   ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -118,6 +139,9 @@ export async function loadSettings(): Promise<SettingsPage> {
     stages: ((stages.data ?? []) as any[]).map((st) => ({
       id: st.id, key: st.key, name: st.name,
     })),
+    areas: ((areas.data ?? []) as any[]).map((a) => ({
+      id: a.id, key: a.key, name: a.name,
+    })),
     days: WEEKDAY_NAMES.map((label, i) => {
       const row = ((days.data ?? []) as any[]).find((d) => d.weekday === i + 1);
       return {
@@ -125,6 +149,7 @@ export async function loadSettings(): Promise<SettingsPage> {
         label,
         workMins: row?.work_mins ?? 0,
         breakMins: row?.break_mins ?? 0,
+        areaId: row?.area_id ?? null,
       };
     }),
   };

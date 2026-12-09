@@ -16,7 +16,7 @@ export async function Dashboard({
   // Rendered here and handed to the client grid as children, so dragging
   // stays a browser concern and none of this logic ships to the browser.
   const cards: Record<CardId, React.ReactNode> = {
-    schedule: <ScheduleCard week={data.week} now={data.now} />,
+    schedule: <ScheduleCard week={data.week} now={data.now} unplaced={data.unplaced} />,
     projects: <ProjectsCard projects={data.projects} />,
     money: <MoneyCard money={data.money} now={data.now} />,
     posts: <PostsCard posts={data.posts} platform={on ?? null} now={data.now} />,

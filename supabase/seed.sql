@@ -31,6 +31,7 @@ declare
   c_forma   uuid; c_orbit uuid; c_luma uuid;
   p_forma   uuid; p_orbit uuid; p_luma uuid;
   s_disc    uuid; s_des uuid; s_build uuid; s_hand uuid;
+  a_des     uuid; a_dev uuid; a_adm uuid;
   m_id      uuid;
   inv       uuid;
   g_dev     uuid;
@@ -77,6 +78,12 @@ begin
   select id into s_build from stages where workspace_id = ws and key = 'build';
   select id into s_hand  from stages where workspace_id = ws and key = 'handover';
 
+  -- A task's area decides which day it lands on, so the demo is only
+  -- worth looking at if the three areas are spread across the work.
+  select id into a_des from areas where workspace_id = ws and key = 'design';
+  select id into a_dev from areas where workspace_id = ws and key = 'development';
+  select id into a_adm from areas where workspace_id = ws and key = 'admin';
+
   -- --- The people -----------------------------------------------------
   insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
   values (ws, 'Forma', 'Forma Studio Ltd', 'Mia Chen', 'mia@forma.studio', 'Europe/London', '09:00', '17:00')
@@ -91,8 +98,8 @@ begin
   returning id into c_luma;
 
   -- --- Forma: mid-design, one invoice paid, one overdue ---------------
-  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, start_date, due_date, fee)
-  values (ws, c_forma, 'Forma website', 'Website redesign', 'project', 'active', s_des,
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, area_id, start_date, due_date, fee)
+  values (ws, c_forma, 'Forma website', 'Website redesign', 'project', 'active', s_des, a_des,
           current_date - 38, current_date + 10, 7200)
   returning id into p_forma;
 
@@ -107,15 +114,15 @@ begin
 
   select id into m_id from milestones where project_id = p_forma and name = 'Homepage design';
 
-  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, estimate_mins, blocked_at, blocked_on, order_index)
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, area_id, due_date, estimate_mins, blocked_at, blocked_on, order_index)
   values
-    (ws, p_forma, m_id, 'Finalise homepage designs', 'in_progress', 'client', current_date,     120, null, null, 1),
-    (ws, p_forma, m_id, 'Second pass on the hero',   'not_started', 'client', current_date + 1,  90, null, null, 2),
-    (ws, p_forma, m_id, 'Product photography from Mia', 'blocked',  'client', current_date - 2,
+    (ws, p_forma, m_id, 'Finalise homepage designs', 'in_progress', a_des, current_date,     120, null, null, 1),
+    (ws, p_forma, m_id, 'Second pass on the hero',   'not_started', a_des, current_date + 1,  90, null, null, 2),
+    (ws, p_forma, m_id, 'Product photography from Mia', 'blocked',  a_des, current_date - 2,
        null, now() - interval '9 days', 'client', 3),
     -- Deliberately without an estimate: the planner has to show that
     -- it does not know rather than quietly counting it as nothing.
-    (ws, p_forma, null, 'Send revised quote for phase 2', 'not_started', 'admin', current_date + 3,
+    (ws, p_forma, null, 'Send revised quote for phase 2', 'not_started', a_adm, current_date + 3,
        null, null, null, 4);
 
   insert into files (workspace_id, project_id, name, description, storage_path, file_type, file_size, uploaded_by)
@@ -143,8 +150,8 @@ begin
   values (ws, inv, 'Design phase, first half', 1, 2400, 2400);
 
   -- --- Orbit: in build, nothing billed yet, time piling up ------------
-  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, start_date, due_date, fee)
-  values (ws, c_orbit, 'Orbit app', 'React Native build', 'project', 'active', s_build,
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, area_id, start_date, due_date, fee)
+  values (ws, c_orbit, 'Orbit app', 'React Native build', 'project', 'active', s_build, a_dev,
           current_date - 60, current_date + 45, 12000)
   returning id into p_orbit;
 
@@ -157,17 +164,17 @@ begin
     (ws, p_orbit, s_hand,  'App store submission','not_started', current_date + 44, 5, null);
 
   select id into m_id from milestones where project_id = p_orbit and name = 'Offline sync';
-  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, estimate_mins, order_index)
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, area_id, due_date, estimate_mins, order_index)
   values
-    (ws, p_orbit, m_id, 'Build responsive navigation', 'in_progress', 'client', current_date + 1, 180, 1),
-    (ws, p_orbit, m_id, 'Conflict resolution for edits', 'not_started', 'client', current_date + 5, 120, 2);
+    (ws, p_orbit, m_id, 'Build responsive navigation', 'in_progress', a_dev, current_date + 1, 180, 1),
+    (ws, p_orbit, m_id, 'Conflict resolution for edits', 'not_started', a_dev, current_date + 5, 120, 2);
 
   insert into invoices (workspace_id, client_id, project_id, number, amount, status, due_date)
   values (ws, c_orbit, p_orbit, 'HF-0004', 4000, 'draft', current_date + 14);
 
   -- --- Luma: a retainer, in handover, paid up -------------------------
-  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, start_date, fee, retainer_hours)
-  values (ws, c_luma, 'Luma identity', 'Brand and monthly support', 'retainer', 'active', s_hand,
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, area_id, start_date, fee, retainer_hours)
+  values (ws, c_luma, 'Luma identity', 'Brand and monthly support', 'retainer', 'active', s_hand, a_des,
           current_date - 120, 900, 8)
   returning id into p_luma;
 
@@ -178,8 +185,8 @@ begin
     (ws, p_luma, s_hand, 'Monthly support',  'in_progress', null,           3, null);
 
   select id into m_id from milestones where project_id = p_luma and name = 'Monthly support';
-  insert into tasks (workspace_id, project_id, milestone_id, title, status, kind, due_date, estimate_mins, order_index)
-  values (ws, p_luma, m_id, 'Send handoff documentation', 'not_started', 'client', current_date + 3, 60, 1);
+  insert into tasks (workspace_id, project_id, milestone_id, title, status, area_id, due_date, estimate_mins, order_index)
+  values (ws, p_luma, m_id, 'Send handoff documentation', 'not_started', a_adm, current_date + 3, 60, 1);
 
   insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, paid_date)
   values (ws, c_luma, p_luma, 'HF-0003', 900, 'paid', current_date - 12, current_date + 2, current_date - 5);

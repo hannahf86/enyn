@@ -64,8 +64,15 @@ It goes when there is no longer a reason to run without a database.
 ### Today
 The answer to "what do I do now".
 
-- What's due this week, as a short list you can tick off.
-- Today's schedule: work blocks and calls, with the gap between them.
+- The working week, filled in for you. A task lands on the day it is
+  due, on a day that does its kind of work — **areas** (design,
+  development, admin) are assigned to days in settings, so a design task
+  heads for a design day. A full day sends the next task on to the next
+  one that will take it, and the task says it has moved. Five a day,
+  and anything the week cannot hold is named rather than dropped.
+- Each day against its own length: your hours, minus your breaks, minus
+  what the calendar already has. Over is its own colour and its own
+  words.
 - Active projects with hours done against hours planned.
 - What's **blocked** — waiting on a client, and for how long. The most
   common state in freelance work and the one nothing else shows.

@@ -10,33 +10,23 @@ export const metadata: Metadata = {
 };
 
 /**
- * Decide the theme before the browser paints.
+ * Dark, and only dark, for now.
  *
- * A cookie read on the server would make every page dynamic, and a
- * client component that reads it after hydration shows the wrong theme
- * for one frame. An inline script runs while the HTML is still being
- * parsed, so there is nothing to flash.
+ * The light palette is still in globals.css, measured and ready — it is
+ * applied by `data-theme="light"`, and the only thing that ever set that
+ * was the switch in the sidebar, which has gone until the customisation
+ * work is picked up properly.
  *
- * Their choice wins; failing that, whatever their system asks for;
- * failing that, dark, which is what the workspace defaults to.
+ * The cookie reader that used to live here went with it on purpose:
+ * left in, it would keep honouring a choice nobody can change any more,
+ * so anyone who had picked light would be stuck in it.
  */
-const THEME_SCRIPT = `try{
-var m=document.cookie.match(/(?:^|; )enyn-theme=(light|dark)/);
-document.documentElement.dataset.theme=m?m[1]
- :(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
-}catch(e){}`;
-
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en-GB"
       className={`${maven.variable} h-full antialiased`}
-      // The script below sets data-theme before React hydrates.
-      suppressHydrationWarning
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-      </head>
       <body className="min-h-full font-sans text-body">{children}</body>
     </html>
   );

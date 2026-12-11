@@ -1,6 +1,5 @@
 import { getViewer } from "@/lib/session";
 import { Icon } from "@/components/icons";
-import { ThemeSwitch } from "@/components/theme-switch";
 import { signOut } from "@/app/auth/actions";
 
 /**
@@ -19,7 +18,6 @@ export async function Identity() {
         <Icon name="settings" />
         Settings
       </div>
-      <ThemeSwitch />
       <div className="mt-3 border-t border-border px-3 pt-4">
         <p className="text-subhead font-semibold text-text">
           {viewer?.email ?? "Not signed in"}

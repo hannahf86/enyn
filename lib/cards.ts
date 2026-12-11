@@ -9,9 +9,9 @@
 export const CARDS = [
   { id: "schedule", title: "My schedule", span: "full" },
   { id: "projects", title: "Projects", span: "wide" },
-  { id: "money", title: "Finance", span: "narrow" },
-  { id: "posts", title: "Upcoming posts", span: "wide" },
   { id: "messages", title: "Messages", span: "narrow" },
+  { id: "posts", title: "Upcoming posts", span: "wide" },
+  { id: "money", title: "Finance", span: "narrow" },
 ] as const;
 
 export type CardId = (typeof CARDS)[number]["id"];

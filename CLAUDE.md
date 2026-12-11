@@ -80,6 +80,15 @@ boundary, and authorship comes from the session, never the request.
   literals. The one exception will be the invoice PDF, which prints: a
   token resolves against whoever is looking, so the same invoice would
   come out differently for you and for your client.
+- **The mark is a gatehouse**, in `components/brand-mark.tsx` and again
+  as `app/icon.svg` for the tab. Two crenellated towers, the wall
+  between them and the arch you go through — a drawbridge with the
+  bridge left out, because a gate is a thing you are *let through* and
+  that is what a client portal is. Same stroke weight as
+  `components/icons.tsx` so it sits beside the nav without looking
+  imported. It was checked at 220, 72, 40, 24 and 16 pixels; below
+  about 20 the merlons close up, so do not use it smaller.
+
 - **Chart colours are computed, not chosen.** Run the palette through
   the validator in the `dataviz` skill. `--series-income` is a deeper
   teal than the UI's because `#0fc3d8` fails the lightness band for a

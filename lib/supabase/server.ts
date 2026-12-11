@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 /**
@@ -17,6 +18,16 @@ import { createServerClient } from "@supabase/ssr";
  * a build error rather than a slow page.
  */
 export async function db() {
+  // `await cookies()` is not enough on its own. Validating a session
+  // reads the clock to check the token's expiry, and a clock read during
+  // the prerender pass is a blocking error on every route in the
+  // workspace layout — not a slow page, a page that will not render.
+  //
+  // It only happens when somebody is actually signed in, because without
+  // a session cookie there is no expiry to check, which is why it
+  // appeared on a real database and never once in a build here.
+  await connection();
+
   const jar = await cookies();
 
   return createServerClient(

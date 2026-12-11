@@ -985,6 +985,15 @@ revoke all on all tables in schema public from anon;
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 
+-- Supabase's own default is to grant every new object in `public` to
+-- anon, which quietly undoes the line above for anything created after
+-- it — a view at the end of this file, or a table added next month.
+-- Revoking the default is a change to how the project behaves outside
+-- this file, and it is the right one: nothing in Enyn is anon-readable,
+-- and a boundary that only holds for objects that already existed is
+-- not a boundary.
+alter default privileges in schema public revoke all on tables from anon;
+
 -- FORCE, not merely ENABLE. Without it the table owner bypasses its own
 -- policies, which is how a table ends up protected from everyone except
 -- the connection the application actually uses.
@@ -1317,3 +1326,10 @@ select 'anon can read nothing',
          select 1 from information_schema.role_table_grants
          where grantee = 'anon' and table_schema = 'public'
        ) then 'ok' else 'anon still has grants' end;
+
+-- Explicitly, and not only by the default revoked above: that default
+-- belongs to whichever role runs this file, and a database restored or
+-- created by another one would hand this view to anon while reporting
+-- that nothing is readable. A health check that can lie about itself is
+-- the worst one to have.
+revoke all on public.enyn_health from anon;

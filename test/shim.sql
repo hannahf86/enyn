@@ -29,3 +29,13 @@ begin
     create role authenticated nologin;
   end if;
 end $$;
+
+-- Supabase hands every new object in `public` to anon and authenticated,
+-- and nothing here did, so the "anon can read nothing" check passed
+-- locally while failing on the real database: the health view is created
+-- after the revoke and was quietly granted straight back.
+--
+-- A shim that is kinder than production is not a test environment, it is
+-- a way of not finding out. So: same default, same chance of failing.
+alter default privileges in schema public grant all on tables to anon;
+alter default privileges in schema public grant all on tables to authenticated;

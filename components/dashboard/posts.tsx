@@ -34,7 +34,7 @@ export function PostsCard({
       ) : null}
 
       {shown.length === 0 ? (
-        <p className="py-10 text-center text-body text-muted">
+        <p className="my-auto py-10 text-center text-body text-muted">
           Nothing planned. A gap, if you want one.
         </p>
       ) : (

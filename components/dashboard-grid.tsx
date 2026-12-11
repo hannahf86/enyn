@@ -35,7 +35,17 @@ function Sortable({
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`group relative ${SPAN[span]} ${isDragging ? "z-10 opacity-80" : ""}`}
+      // Cards in a row end level, whatever is in them. The grid item
+      // already stretches; it is the card inside that stopped at its own
+      // content, so the card is told to fill it and to lay itself out as
+      // a column — which is what lets an empty state centre and a total
+      // row sit at the foot.
+      //
+      // Scoped to this grid on purpose. The same two classes on `Card`
+      // itself reached every screen, and on /finances the cash-flow card
+      // went from 587px to 1192 because a chart that had always carried
+      // a harmless `flex-1` suddenly had a flex parent to grow into.
+      className={`group relative ${SPAN[span]} h-full [&>section]:flex [&>section]:h-full [&>section]:flex-col ${isDragging ? "z-10 opacity-80" : ""}`}
     >
       <button
         type="button"

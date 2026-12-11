@@ -10,7 +10,7 @@ export function ProjectsCard({ projects }: { projects: ProjectLine[] }) {
       action={<Link href="/projects" className="text-body text-link">View all →</Link>}
     >
       {projects.length === 0 ? (
-        <p className="py-10 text-center text-body text-muted">
+        <p className="my-auto py-10 text-center text-body text-muted">
           No live projects.
         </p>
       ) : (

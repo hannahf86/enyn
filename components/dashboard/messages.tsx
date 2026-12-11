@@ -10,7 +10,7 @@ export function MessagesCard({ threads, now }: { threads: Thread[]; now: Date })
       action={<Link href="/inbox" className="text-body text-link">Full inbox →</Link>}
     >
       {threads.length === 0 ? (
-        <p className="py-10 text-center text-body text-muted">No conversations.</p>
+        <p className="my-auto py-10 text-center text-body text-muted">No conversations.</p>
       ) : (
         <ul className="space-y-4">
           {threads.map((t) => (

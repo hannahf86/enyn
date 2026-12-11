@@ -53,7 +53,10 @@ export function MoneyCard({
         ))}
       </ul>
 
-      <dl className="mt-8 flex justify-between border-t border-border pt-5 text-body">
+      {/* mt-auto, not mt-8: when the card is taller than its contents the
+          totals stay at the bottom rather than hanging under the last
+          outgoing. */}
+      <dl className="mt-auto flex justify-between border-t border-border pt-5 text-body">
         <div>
           <dt className="text-small text-muted">Owed to you</dt>
           <dd className="mt-1 text-heading font-semibold">{money(m.inTotal)}</dd>

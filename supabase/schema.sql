@@ -44,6 +44,36 @@ create extension if not exists pgcrypto;
 
 alter table if exists project_files rename to files;
 
+-- Every column added to this file since a database was last built from
+-- it. Each one is also declared inline on its table below, so a new
+-- database reaches this block with nothing to do: `alter table if
+-- exists` on a table that does not exist yet is a no-op.
+--
+-- They have to be HERE rather than at the end, because an index or a
+-- constraint further down can name a column added here, and that index
+-- is built long before the end of the file. Adding `expires_on` after
+-- `files_expiring_idx` tries to use it is a failure on a real database
+-- and silence on a new one — which is exactly how it got shipped.
+alter table if exists clients       add column if not exists logo_url text;
+alter table if exists memberships   add column if not exists display_name text;
+alter table if exists tasks         add column if not exists estimate_mins int;
+alter table if exists tasks         add column if not exists area_id uuid;
+alter table if exists projects      add column if not exists area_id uuid;
+alter table if exists goals         add column if not exists area_id uuid;
+alter table if exists working_days  add column if not exists area_id uuid;
+alter table if exists files         add column if not exists expires_on date;
+alter table if exists files         add column if not exists updated_at timestamptz not null default now();
+
+-- A file no longer has to belong to a project: null means it is the
+-- studio's own. On a database created before that was true the column
+-- is still NOT NULL.
+alter table if exists files alter column project_id drop not null;
+
+-- tasks.kind is superseded by area_id and left alone deliberately: it
+-- is NOT NULL with a default on older databases, so inserts that
+-- ignore it still work, and dropping a column from a block that runs
+-- on every re-run is a way to lose something you meant to keep.
+
 -- ============================================================
 -- 1. WHO
 -- ============================================================
@@ -870,30 +900,12 @@ create table if not exists expenses (
 create index if not exists expenses_when_idx on expenses (workspace_id, spent_on desc);
 
 -- ============================================================
--- 8b. COLUMNS ADDED AFTER A DATABASE ALREADY EXISTED
+-- 8b. KEYS AND SEEDS FOR A DATABASE THAT PREDATES THEM
 -- ============================================================
--- See section 0. Every one of these is also declared inline above, so
--- a new database never reaches this block with anything to do.
-
-alter table clients       add column if not exists logo_url text;
-alter table memberships   add column if not exists display_name text;
-alter table tasks         add column if not exists estimate_mins int;
-alter table tasks         add column if not exists area_id uuid;
-alter table projects      add column if not exists area_id uuid;
-alter table goals         add column if not exists area_id uuid;
-alter table working_days  add column if not exists area_id uuid;
-alter table files         add column if not exists expires_on date;
-alter table files         add column if not exists updated_at timestamptz not null default now();
-
--- A file no longer has to belong to a project: null means it is the
--- studio's own. On a database created before that was true the column
--- is still NOT NULL.
-alter table files alter column project_id drop not null;
-
--- tasks.kind is superseded by area_id and left alone deliberately: it
--- is NOT NULL with a default on older databases, so inserts that
--- ignore it still work, and dropping a column from a block that runs
--- on every re-run is a way to lose something you meant to keep.
+-- The columns themselves went in at section 0, before anything could
+-- index them. What is left is the work that needs the tables above to
+-- exist first: the keys that point at `areas`, and giving a workspace
+-- the areas and the week it was created without.
 
 do $$
 begin
@@ -1244,7 +1256,13 @@ revoke all on function public.bootstrap_workspace(text, text, text, text)
 -- ============================================================
 -- select * from public.enyn_health;  -- every row should read 'ok'
 
-create or replace view public.enyn_health as
+-- Dropped rather than replaced: `create or replace view` cannot rename
+-- a column, and the first version of this file called the first one
+-- `check`. Nothing selects from this view except a person at a prompt,
+-- so there is nothing to break by rebuilding it.
+drop view if exists public.enyn_health;
+
+create view public.enyn_health as
 select 'a workspace exists' as what,
        case when count(*) > 0 then 'ok'
             else 'NONE — run bootstrap_workspace()' end as status

@@ -50,4 +50,53 @@ echo "   $seeded"
 echo "→ health"
 "${TARGET[@]}" -c 'select * from public.enyn_health'
 
+# --- Can this file still upgrade a database somebody already has? ----
+# Not a hypothetical. The column additions once sat at the END of
+# schema.sql while an index that needed one of them was built in the
+# middle, which worked on every new database and failed on the only
+# real one. The previous version of the schema was too new to catch it,
+# so this walks the whole history: every version anyone could have run.
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  # Loudly. A check that skips itself in silence is worth nothing: this
+  # one skipped for two runs because git refused the repo's ownership,
+  # and the output looked exactly like a pass.
+  echo "→ SKIPPED the upgrade check — no usable git history here"
+  echo "   (git could not read this repo, so older schemas cannot be fetched)"
+else
+  echo "→ upgrading a database from each older schema in the history"
+  for sha in $(git log --format=%H -- supabase/schema.sql | tail -n +2); do
+    short=$(git log -1 --format=%h "$sha")
+    old=$(mktemp); git show "$sha:supabase/schema.sql" > "$old"
+    "${ADMIN[@]}" -c "drop database if exists ${DB}_up" >/dev/null
+    "${ADMIN[@]}" -c "create database ${DB}_up"        >/dev/null
+    UP=("${PSQL[@]}" -d "${DB}_up")
+    if ! out=$("${UP[@]}" -f test/shim.sql -f "$old" 2>&1); then
+      echo "   $short: could not build (skipped — too old to stand up)"
+      rm -f "$old"; continue
+    fi
+    rm -f "$old"
+    # Something in it, so the backfills have a workspace to work on.
+    "${UP[@]}" -c "insert into auth.users (id, email)
+                   values (gen_random_uuid(), 'up@example.com')" >/dev/null 2>&1
+    "${UP[@]}" -tAc "select public.bootstrap_workspace('Up','up','up@example.com','HF')" \
+      >/dev/null 2>&1
+    # Twice: an upgrade you cannot repeat is not one you can trust.
+    for _ in 1 2; do
+      if ! out=$("${UP[@]}" -f supabase/schema.sql 2>&1); then
+        echo "   $short: FAILED to upgrade"
+        echo "$out" | grep -iE 'ERROR|LINE' | head -4
+        exit 1
+      fi
+    done
+    bad=$("${UP[@]}" -tAc "select count(*) from public.enyn_health where status <> 'ok'")
+    if [ "$bad" != "0" ]; then
+      echo "   $short: upgraded, but health is not clean"
+      "${UP[@]}" -c "select * from public.enyn_health where status <> 'ok'"
+      exit 1
+    fi
+    echo "   $short → ok"
+  done
+  "${ADMIN[@]}" -c "drop database if exists ${DB}_up" >/dev/null
+fi
+
 echo "✓ all good"

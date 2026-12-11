@@ -4,7 +4,7 @@ import type { Finances } from "./finances";
 import type { Notebook } from "./notes";
 import type { Plan } from "./social";
 import type { Thread } from "./inbox";
-import type { Project } from "./projects";
+import { OWN_WORK, type Project } from "./projects";
 import type { Dashboard, Day } from "./dashboard";
 import { planWeek } from "./plan";
 
@@ -87,29 +87,29 @@ export function demoProjects(): Project[] {
       money: { invoiced: 6000, paid: 3600, overdue: 2400 },
     },
     {
-      id: "demo-orbit",
-      name: "Orbit app",
-      summary: "React Native build",
+      id: "demo-dev",
+      name: "Creative development",
+      summary: "Three.js, and building something of my own",
       kind: "project",
       status: "active",
       stage: "build",
-      due: date(45),
-      fee: 12000,
+      due: date(60),
+      fee: null,
       retainerHours: null,
+      // No client, which is the whole point of this one: your own work
+      // is a project in every way except having somebody to invoice.
       client: {
-        id: "demo-c-orbit", name: "Orbit", company: "Orbit App Ltd", contact: "Noah Williams",
-        email: "noah@orbit.app", timeZone: "America/New_York", hours: "09:00–18:00",
+        id: "", name: OWN_WORK, company: null, contact: null,
+        email: null, timeZone: null, hours: null,
       },
       milestones: [
-        { id: "m7", name: "Scoping", status: "complete", due: date(-54), stage: "discovery" },
-        { id: "m8", name: "App screens", status: "complete", due: date(-30), stage: "design" },
-        { id: "m9", name: "Auth and onboarding", status: "complete", due: date(-8), stage: "build" },
-        { id: "m10", name: "Offline sync", status: "in_progress", due: date(12), stage: "build" },
-        { id: "m11", name: "App store submission", status: "not_started", due: date(44), stage: "handover" },
+        { id: "m7", name: "Scenes, cameras, renderers", status: "complete", due: date(-7), stage: "build" },
+        { id: "m8", name: "Materials and lighting", status: "in_progress", due: date(9), stage: "build" },
+        { id: "m9", name: "Build one thing worth showing", status: "not_started", due: date(52), stage: "handover" },
       ],
       tasks: [
-        { id: "t5", title: "Build responsive navigation", status: "in_progress", due: date(1), milestone: "Offline sync", blockedAt: null, blockedOn: null },
-        { id: "t6", title: "Conflict resolution for edits", status: "not_started", due: date(5), milestone: "Offline sync", blockedAt: null, blockedOn: null },
+        { id: "t5", title: "Work through the lighting chapter", status: "in_progress", due: date(1), milestone: "Materials and lighting", blockedAt: null, blockedOn: null },
+        { id: "t6", title: "Rebuild the scene without the tutorial", status: "not_started", due: date(5), milestone: "Materials and lighting", blockedAt: null, blockedOn: null },
       ],
       files: [],
       notes: [],
@@ -195,10 +195,10 @@ const DEMO_TASKS: [string, string | null, number | null, string, number, number?
   ["Hero animation pass", "Forma website", 120, "design", 0],
   ["Illustration set", "Forma website", 180, "design", 1],
   ["Brand guidelines tidy-up", "Luma identity", 90, "design", 1],
-  ["Build responsive navigation", "Orbit app", 180, "development", 2],
-  ["Conflict resolution for edits", "Orbit app", 120, "development", 2],
-  ["Offline sync edge cases", "Orbit app", 150, "development", 3],
-  ["Review the sync spec", "Orbit app", 60, "development", 4],
+  ["Work through the lighting chapter", "Creative development", 180, "development", 2],
+  ["Rebuild the scene without the tutorial", "Creative development", 120, "development", 2],
+  ["Materials and shadows", "Creative development", 150, "development", 3],
+  ["Read the chapter on loaders", "Creative development", 60, "development", 4],
   ["Send handoff documentation", "Luma identity", 60, "admin", 2],
   ["Invoice for milestone two", null, 20, "admin", 3],
   ["Send revised quote for phase 2", null, null, "admin", 4],
@@ -252,7 +252,7 @@ export function demoDashboard(now: Date): Dashboard {
     projects: [
       { id: "demo-forma", client: "Forma", name: "Website redesign", stage: "Design",
         waitingOn: [{ id: "t3", title: "Product photography from Mia", days: 9 }] },
-      { id: "demo-orbit", client: "Orbit", name: "React Native build", stage: "Build",
+      { id: "demo-dev", client: OWN_WORK, name: "Three.js, and building something of my own", stage: "Build",
         waitingOn: [] },
       { id: "demo-luma", client: "Luma Studio", name: "Brand and monthly support",
         stage: "Handover", waitingOn: [] },
@@ -261,7 +261,7 @@ export function demoDashboard(now: Date): Dashboard {
       incoming: [
         { id: "i2", client: "Forma", description: "Design phase, first half",
           amount: 2400, due: dayOf(-11), late: 18 },
-        { id: "i4", client: "Orbit", description: "Build, first milestone",
+        { id: "i4", client: "Luma Studio", description: "Retainer, next month",
           amount: 4000, due: dayOf(13), late: 0 },
       ],
       outgoings: [
@@ -282,7 +282,7 @@ export function demoDashboard(now: Date): Dashboard {
         summary: null, when: at(4, "12:00"), status: "draft" },
     ],
     threads: [
-      { id: "dt2", client: "Orbit", logo: null, subject: "Offline sync — edge cases",
+      { id: "dt2", client: "Luma Studio", logo: null, subject: "This month’s hours",
         preview: "What happens if someone edits the same record on two devices?",
         unread: 1, at: at(-1, "16:20") },
       { id: "dt1", client: "Forma", logo: null, subject: "Product photography",
@@ -312,8 +312,8 @@ export function demoBlocks(from: Date, to: Date): Block[] {
     { id: "cb1", title: "Deep work", kind: "client", project: "Forma website", from: on(0, "09:00"), to: on(0, "11:00") },
     { id: "cb2", title: "Design check-in", kind: "call", project: "Forma website", from: on(0, "11:30"), to: on(0, "12:00") },
     { id: "cb3", title: "Admin and invoices", kind: "admin", project: null, from: on(0, "16:00"), to: on(0, "17:00") },
-    { id: "cb4", title: "Offline sync", kind: "client", project: "Orbit app", from: on(1, "09:00"), to: on(1, "12:30") },
-    { id: "cb5", title: "Discovery call", kind: "call", project: "Orbit app", from: on(1, "11:00"), to: on(1, "11:45") },
+    { id: "cb4", title: "Lighting chapter", kind: "development", project: "Creative development", from: on(1, "09:00"), to: on(1, "12:30") },
+    { id: "cb5", title: "Retainer catch-up", kind: "call", project: "Luma identity", from: on(1, "11:00"), to: on(1, "11:45") },
     { id: "cb6", title: "Homepage design", kind: "client", project: "Forma website", from: on(2, "09:30"), to: on(2, "13:00") },
     { id: "cb7", title: "Three.js course", kind: "development", project: null, from: on(2, "16:00"), to: on(2, "17:00") },
     { id: "cb8", title: "Handover docs", kind: "client", project: "Luma identity", from: on(3, "10:00"), to: on(3, "12:00") },
@@ -344,7 +344,7 @@ export function demoFinances(now: Date): Finances {
       { id: "i1", number: "HF-0001", client: "Forma", amount: 3600, status: "paid", due: date(-20), late: 0, chases: 0 },
       { id: "i2", number: "HF-0002", client: "Forma", amount: 2400, status: "sent", due: date(-18), late: 18, chases: 1 },
       { id: "i3", number: "HF-0003", client: "Luma Studio", amount: 900, status: "paid", due: date(2), late: 0, chases: 0 },
-      { id: "i4", number: "HF-0004", client: "Orbit", amount: 4000, status: "draft", due: date(14), late: 0, chases: 0 },
+      { id: "i4", number: "HF-0004", client: "Luma Studio", amount: 900, status: "draft", due: date(14), late: 0, chases: 0 },
     ],
     quotes: [
       { id: "q1", number: "HF-Q-0003", client: "Forma", title: "Phase 2: shop and checkout", amount: 5400, status: "sent", validUntil: date(12) },
@@ -363,15 +363,16 @@ export function demoFinances(now: Date): Finances {
 
 /** The same three, seen from Clients. */
 export function demoClients(): Client[] {
-  const projects = demoProjects();
+  // Your own work has no client, so it has no row here. Mapping every
+  // project onto a client is what would put "Your own work" in the
+  // client list as if it were somebody you invoice.
+  const projects = demoProjects().filter((p) => p.client.id !== "");
   const money: Record<string, Client["money"]> = {
     "demo-c-forma": { invoiced: 6000, paid: 3600, owed: 2400, overdue: 2400 },
-    "demo-c-orbit": { invoiced: 0, paid: 0, owed: 0, overdue: 0 },
-    "demo-c-luma": { invoiced: 900, paid: 900, owed: 0, overdue: 0 },
+    "demo-c-luma": { invoiced: 1800, paid: 900, owed: 900, overdue: 0 },
   };
   const phones: Record<string, string | null> = {
     "demo-c-forma": "+44 7700 900412",
-    "demo-c-orbit": null,
     "demo-c-luma": "+44 7700 900188",
   };
 
@@ -385,9 +386,9 @@ export function demoClients(): Client[] {
     website: p.client.id === "demo-c-forma" ? "forma.studio" : null,
     timeZone: p.client.timeZone,
     hours: p.client.hours,
-    notes: p.client.id === "demo-c-orbit"
-      ? "Prefers everything in writing. Five hours behind."
-      : null,
+    notes: p.client.id === "demo-c-forma"
+      ? "Prefers email to calls. Sign-off goes through Mia, never the wider team."
+      : "On a retainer: eight hours a month, and she will ask what is left.",
     archived: false,
     since: at(p.client.id === "demo-c-luma" ? -120 : -60),
     projects: [{
@@ -444,13 +445,13 @@ export function demoNotes(): Notebook {
         client: { id: forma.client.id, name: forma.client.name },
       },
       {
-        id: "dn5", kind: "meeting", title: "Kick-off",
+        id: "dn5", kind: "meeting", title: "Retainer review",
         body: null,
-        decisions: "Native, not a web wrapper. Offline first.",
-        nextSteps: "Noah: send the API docs\nAlex: scope the sync work",
+        decisions: "Eight hours a month stays. Newsletter template comes out of it.",
+        nextSteps: "Ada: send the copy\nAlex: quote the extra landing page separately",
         metAt: at(-54, "15:00"), updatedAt: at(-54, "15:00"),
-        project: { id: projects[1].id, name: projects[1].name },
-        client: { id: projects[1].client.id, name: projects[1].client.name },
+        project: { id: projects[2].id, name: projects[2].name },
+        client: { id: projects[2].client.id, name: projects[2].client.name },
       },
     ],
     goals: [
@@ -485,7 +486,7 @@ export function demoSocial(): Plan {
       format: "carousel", status: "draft", plannedFor: at(3, "10:00"), project: null },
     { id: "sp3", accountId: "sa-bs", platform: "Bluesky",
       title: "Offline-first is mostly about trust", body: null,
-      format: "text", status: "draft", plannedFor: at(4, "12:00"), project: "Orbit app" },
+      format: "text", status: "draft", plannedFor: at(4, "12:00"), project: "Creative development" },
     { id: "sp4", accountId: "sa-ig", platform: "Instagram",
       title: "Behind the scenes: the Luma guidelines", body: null,
       format: "carousel", status: "scheduled", plannedFor: at(8, "11:00"), project: "Luma identity" },
@@ -505,17 +506,17 @@ export function demoSocial(): Plan {
 
 /** Two threads, one of them waiting on you. */
 export function demoInbox(): Thread[] {
-  const [forma, orbit] = demoProjects();
+  const [forma, , luma] = demoProjects();
 
   return [
     {
-      id: "dt2", subject: "Offline sync — edge cases",
-      client: { id: orbit.client.id, name: orbit.client.name },
-      project: { id: orbit.id, name: orbit.name },
+      id: "dt2", subject: "This month\u2019s hours",
+      client: { id: luma.client.id, name: luma.client.name },
+      project: { id: luma.id, name: luma.name },
       lastAt: at(-1, "16:20"), unread: 1,
       messages: [
-        { id: "dm4", author: "client", authorName: "Noah Williams",
-          body: "What happens if someone edits the same record on two devices while offline?",
+        { id: "dm4", author: "client", authorName: "Ada Shah",
+          body: "How many of this month\u2019s hours are left? Hoping to squeeze in the newsletter template.",
           at: at(-1, "16:20"), readByOwner: false },
       ],
     },

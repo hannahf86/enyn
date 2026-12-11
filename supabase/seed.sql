@@ -28,8 +28,8 @@ as $$
 declare
   ws        uuid;
   uid       uuid;
-  c_forma   uuid; c_orbit uuid; c_luma uuid;
-  p_forma   uuid; p_orbit uuid; p_luma uuid;
+  c_forma   uuid; c_luma uuid;
+  p_forma   uuid; p_luma uuid; p_dev uuid;
   s_disc    uuid; s_des uuid; s_build uuid; s_hand uuid;
   a_des     uuid; a_dev uuid; a_adm uuid;
   m_id      uuid;
@@ -63,7 +63,12 @@ begin
   -- with them. What they do not take is anything that belongs to no
   -- project — the development block, the admin task, the personal note —
   -- so those go explicitly, or a second run leaves two of each.
+  -- 'Orbit' is not seeded any more but is still named here: a database
+  -- seeded by an older version of this file has one, and leaving it
+  -- would quietly turn three demo projects into four.
   delete from clients where workspace_id = ws and name in ('Forma', 'Orbit', 'Luma Studio');
+  -- Your own work has no client to cascade from, so it goes by name.
+  delete from projects where workspace_id = ws and client_id is null;
   delete from conversations where workspace_id = ws;
   delete from time_blocks where workspace_id = ws;
   delete from time_entries where workspace_id = ws;
@@ -85,16 +90,23 @@ begin
   select id into a_adm from areas where workspace_id = ws and key = 'admin';
 
   -- --- The people -----------------------------------------------------
-  insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
-  values (ws, 'Forma', 'Forma Studio Ltd', 'Mia Chen', 'mia@forma.studio', 'Europe/London', '09:00', '17:00')
+  -- Every column filled, including the ones that are easy to leave out:
+  -- a client record with holes in it tells you nothing about how the
+  -- screen handles a full one.
+  insert into clients (workspace_id, name, company, contact_name, email, phone, website,
+                       time_zone, hours_from, hours_to, notes)
+  values (ws, 'Forma', 'Forma Studio Ltd', 'Mia Chen', 'mia@forma.studio',
+          '+44 7700 900412', 'forma.studio', 'Europe/London', '09:00', '17:00',
+          E'Prefers email to calls. Sign-off goes through Mia, never the wider team.\n'
+          'Invoices must quote PO numbers or accounts bounce them back.')
   returning id into c_forma;
 
-  insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
-  values (ws, 'Orbit', 'Orbit App Ltd', 'Noah Williams', 'noah@orbit.app', 'America/New_York', '09:00', '18:00')
-  returning id into c_orbit;
-
-  insert into clients (workspace_id, name, company, contact_name, email, time_zone, hours_from, hours_to)
-  values (ws, 'Luma Studio', 'Luma', 'Ada Shah', 'hello@luma.studio', 'Europe/London', '10:00', '16:00')
+  insert into clients (workspace_id, name, company, contact_name, email, phone, website,
+                       time_zone, hours_from, hours_to, notes)
+  values (ws, 'Luma Studio', 'Luma', 'Ada Shah', 'hello@luma.studio',
+          '+44 7700 900188', 'luma.studio', 'Europe/London', '10:00', '16:00',
+          E'On a retainer: eight hours a month, and she will ask what is left.\n'
+          'Half days on Fridays — do not expect an answer after midday.')
   returning id into c_luma;
 
   -- --- Forma: mid-design, one invoice paid, one overdue ---------------
@@ -149,28 +161,35 @@ begin
   insert into invoice_line_items (workspace_id, invoice_id, description, quantity, unit_price, line_total)
   values (ws, inv, 'Design phase, first half', 1, 2400, 2400);
 
-  -- --- Orbit: in build, nothing billed yet, time piling up ------------
-  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, area_id, start_date, due_date, fee)
-  values (ws, c_orbit, 'Orbit app', 'React Native build', 'project', 'active', s_build, a_dev,
-          current_date - 60, current_date + 45, 12000)
-  returning id into p_orbit;
+  -- --- Your own: no client, no fee, and real all the same ------------
+  -- The point of the nullable client_id. It has milestones, tasks,
+  -- hours and days in the week like anything else; what it does not
+  -- have is somebody to invoice.
+  --
+  -- It does keep a stage. Discovery, design, build and handover really
+  -- are about delivering to a client, so 'build' here is a label rather
+  -- than a fact — but the project screen is built around those four,
+  -- and inventing a fifth state for one demo row would be rebuilding a
+  -- screen to make a seed look tidier. The thing worth showing is the
+  -- missing client.
+  insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, area_id,
+                        start_date, due_date, fee)
+  values (ws, null, 'Creative development', 'Three.js, and building something of my own',
+          'project', 'active', s_build, a_dev, current_date - 21, current_date + 60, null)
+  returning id into p_dev;
 
   insert into milestones (workspace_id, project_id, stage_id, name, status, due_date, order_index, completed_at)
   values
-    (ws, p_orbit, s_disc,  'Scoping',            'complete',    current_date - 54, 1, now() - interval '52 days'),
-    (ws, p_orbit, s_des,   'App screens',        'complete',    current_date - 30, 2, now() - interval '28 days'),
-    (ws, p_orbit, s_build, 'Auth and onboarding','complete',    current_date - 8,  3, now() - interval '7 days'),
-    (ws, p_orbit, s_build, 'Offline sync',       'in_progress', current_date + 12, 4, null),
-    (ws, p_orbit, s_hand,  'App store submission','not_started', current_date + 44, 5, null);
+    (ws, p_dev, s_build, 'Scenes, cameras, renderers',    'complete',    current_date - 7,  1, now() - interval '6 days'),
+    (ws, p_dev, s_build, 'Materials and lighting',        'in_progress', current_date + 9,  2, null),
+    (ws, p_dev, s_hand,  'Build one thing worth showing', 'not_started', current_date + 52, 3, null);
 
-  select id into m_id from milestones where project_id = p_orbit and name = 'Offline sync';
+  select id into m_id from milestones where project_id = p_dev and name = 'Materials and lighting';
   insert into tasks (workspace_id, project_id, milestone_id, title, status, area_id, due_date, estimate_mins, order_index)
   values
-    (ws, p_orbit, m_id, 'Build responsive navigation', 'in_progress', a_dev, current_date + 1, 180, 1),
-    (ws, p_orbit, m_id, 'Conflict resolution for edits', 'not_started', a_dev, current_date + 5, 120, 2);
+    (ws, p_dev, m_id, 'Work through the lighting chapter', 'in_progress', a_dev, current_date + 1, 180, 1),
+    (ws, p_dev, m_id, 'Rebuild the scene without the tutorial', 'not_started', a_dev, current_date + 5, 120, 2);
 
-  insert into invoices (workspace_id, client_id, project_id, number, amount, status, due_date)
-  values (ws, c_orbit, p_orbit, 'HF-0004', 4000, 'draft', current_date + 14);
 
   -- --- Luma: a retainer, in handover, paid up -------------------------
   insert into projects (workspace_id, client_id, name, summary, kind, status, stage_id, area_id, start_date, fee, retainer_hours)
@@ -191,6 +210,10 @@ begin
   insert into invoices (workspace_id, client_id, project_id, number, amount, status, issue_date, due_date, paid_date)
   values (ws, c_luma, p_luma, 'HF-0003', 900, 'paid', current_date - 12, current_date + 2, current_date - 5);
 
+  -- Next month's, not sent yet, so the money screen has one of each.
+  insert into invoices (workspace_id, client_id, project_id, number, amount, status, due_date)
+  values (ws, c_luma, p_luma, 'HF-0004', 900, 'draft', current_date + 14);
+
   -- A goal is a row because work with no client and no deadline never
   -- happens unless an hour is booked against it. The blocks below point
   -- at it, which is what makes the progress bar mean anything.
@@ -204,8 +227,8 @@ begin
   values
     (ws, p_forma, 'Deep work',       'client',      (monday + 1) + time '09:00', (monday + 1) + time '11:00'),
     (ws, p_forma, 'Design check-in', 'call',        (monday + 1) + time '11:30', (monday + 1) + time '12:00'),
-    (ws, p_orbit, 'Discovery call',  'call',        (monday + 1) + time '14:00', (monday + 1) + time '14:30'),
-    (ws, p_orbit, 'Offline sync',    'client',      (monday + 2) + time '09:00', (monday + 2) + time '12:30'),
+    (ws, p_luma,  'Retainer catch-up', 'call',       (monday + 1) + time '14:00', (monday + 1) + time '14:30'),
+    (ws, p_dev,   'Lighting chapter', 'development', (monday + 2) + time '09:00', (monday + 2) + time '12:30'),
     (ws, p_forma, 'Homepage design', 'client',      (monday + 3) + time '09:30', (monday + 3) + time '13:00'),
     (ws, null,    'Three.js course', 'development', (monday + 3) + time '16:00', (monday + 3) + time '17:00'),
     (ws, p_luma,  'Handover docs',   'client',      (monday + 4) + time '10:00', (monday + 4) + time '12:00');
@@ -218,7 +241,7 @@ begin
     (ws, null, g_dev, 360, 'Three.js: scenes and cameras', monday - 3),
     (ws, p_forma, null, 120, 'Homepage exploration', monday + 1),
     (ws, p_forma, null, 180, 'Hero and nav',       monday + 2),
-    (ws, p_orbit, null, 210, 'Sync queue',         monday + 2),
+    (ws, p_dev,   null, 210, 'Lighting and shadows', monday + 2),
     (ws, p_luma,  null, 120, 'Guidelines tidy-up', monday + 1);
 
   -- --- A thread with two sides to it ----------------------------------
@@ -239,13 +262,13 @@ begin
      null, now() - interval '2 days');
 
   insert into conversations (workspace_id, client_id, project_id, subject, last_message_at)
-  values (ws, c_orbit, p_orbit, 'Offline sync — edge cases', now() - interval '1 day')
+  values (ws, c_luma, p_luma, 'This month''s hours', now() - interval '1 day')
   returning id into conv;
 
   insert into messages (workspace_id, conversation_id, author, author_name, body, read_by_owner_at, created_at)
   values
-    (ws, conv, 'client', 'Noah Williams',
-     'What happens if someone edits the same record on two devices while offline?',
+    (ws, conv, 'client', 'Ada Shah',
+     'How many of this month''s hours are left? Hoping to squeeze in the newsletter template.',
      null, now() - interval '1 day');
 
   -- --- The rest of the business ---------------------------------------
@@ -276,7 +299,7 @@ begin
     ('LinkedIn',  'Three small accessibility wins',          'carousel', 'draft',
        (monday + 3) + time '10:00', null),
     ('Bluesky',   'Offline-first is mostly about trust',     'text',     'draft',
-       (monday + 4) + time '12:00', p_orbit),
+       (monday + 4) + time '12:00', p_dev),
     ('Instagram', 'Behind the scenes: the Luma guidelines',  'carousel', 'scheduled',
        (monday + 8) + time '11:00', p_luma),
     ('LinkedIn',  'What a discovery workshop actually costs','text',     'idea',

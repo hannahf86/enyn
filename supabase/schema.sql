@@ -69,6 +69,9 @@ alter table if exists files         add column if not exists updated_at timestam
 -- is still NOT NULL.
 alter table if exists files alter column project_id drop not null;
 
+-- A project no longer has to belong to a client either; see the table.
+alter table if exists projects alter column client_id drop not null;
+
 -- tasks.kind is superseded by area_id and left alone deliberately: it
 -- is NOT NULL with a default on older databases, so inserts that
 -- ignore it still work, and dropping a column from a block that runs
@@ -287,7 +290,13 @@ create table if not exists stages (
 create table if not exists projects (
   id           uuid primary key default gen_random_uuid(),
   workspace_id uuid not null default public.auth_workspace_id() references workspaces (id) on delete cascade,
-  client_id    uuid not null,
+  -- Null means it is your own: professional development, the studio
+  -- site, a tool you are building for yourself. That work is a project
+  -- in every way that matters — it has milestones, tasks, hours and a
+  -- place in the week — and the only honest alternatives were to invent
+  -- a fake client for it or to keep it somewhere else entirely, where
+  -- the planner could not see it.
+  client_id    uuid,
   -- Which kind of work this is. Tasks inherit it unless they say
   -- otherwise, because a task on a website build is design work
   -- without anybody having to tell it so.

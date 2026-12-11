@@ -5,6 +5,15 @@ import { getViewer } from "./session";
 import { demoProjects } from "./demo";
 import { isoDate, weekRange } from "./dates";
 
+/**
+ * What a project with no client is called on screen.
+ *
+ * Not "—". A dash reads as a field somebody forgot to fill in; this is
+ * a deliberate kind of project — your own development, the studio site
+ * — and it should say so in the same place a client's name would.
+ */
+export const OWN_WORK = "Your own work";
+
 export type StageKey = "discovery" | "design" | "build" | "handover";
 
 export type Milestone = {
@@ -154,7 +163,7 @@ export async function loadProjects(): Promise<Project[]> {
       retainerHours: p.retainer_hours === null ? null : Number(p.retainer_hours),
       client: {
         id: p.clients?.id ?? "",
-        name: p.clients?.name ?? "—",
+        name: p.clients?.name ?? OWN_WORK,
         company: p.clients?.company ?? null,
         contact: p.clients?.contact_name ?? null,
         email: p.clients?.email ?? null,

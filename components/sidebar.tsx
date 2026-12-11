@@ -1,4 +1,5 @@
 import { NAV, NAV_MORE } from "@/lib/nav";
+import { BrandMark } from "@/components/brand-mark";
 import { Icon } from "./icons";
 import Link from "next/link";
 
@@ -59,7 +60,10 @@ export function Sidebar({
       className="flex w-56 shrink-0 flex-col border-r border-border bg-surface"
     >
       <div className="px-7 pt-7">
-        <span className="text-display font-semibold tracking-tight">enyn</span>
+        <span className="flex items-center gap-3">
+          <BrandMark className="size-8 shrink-0 text-action" />
+          <span className="text-display font-semibold tracking-tight">enyn</span>
+        </span>
         <p className="mt-2 text-small uppercase text-muted">Your independent studio</p>
       </div>
       <div className="mx-5 mt-6 border-t border-border" />

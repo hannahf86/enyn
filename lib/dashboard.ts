@@ -5,6 +5,7 @@ import { getViewer, type Viewer } from "./session";
 import { demoDashboard } from "./demo";
 import { addDays, isoDate, londonWeekday, weekRange } from "./dates";
 import { planWeek, type PlannableTask, type PlannedDay } from "./plan";
+import { OWN_WORK } from "./projects";
 
 /**
  * A day of the horizon with its work on it.
@@ -199,7 +200,7 @@ export async function loadDashboard(): Promise<Dashboard> {
     unplaced: plan.unplaced,
     projects: ((projects.data ?? []) as any[]).map((p): ProjectLine => ({
       id: p.id,
-      client: p.clients?.name ?? "—",
+      client: p.clients?.name ?? OWN_WORK,
       name: p.summary ?? p.name,
       stage: p.stages?.name ?? null,
       waitingOn: taskRows

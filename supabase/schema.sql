@@ -1333,3 +1333,12 @@ select 'anon can read nothing',
 -- that nothing is readable. A health check that can lie about itself is
 -- the worst one to have.
 revoke all on public.enyn_health from anon;
+
+-- And run it, because every migration in here ends with something that
+-- proves it worked. Two runs in a row ended "Success. No rows returned"
+-- while the database was in a state this view would have objected to,
+-- and both times it took a separately pasted query to find out. The
+-- file that changes the database is the right place to check it.
+--
+-- Every row should read 'ok'.
+select * from public.enyn_health;
